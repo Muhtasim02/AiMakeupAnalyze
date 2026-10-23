@@ -37,4 +37,25 @@ export class CategoryController {
       });
     }
   }
+
+  static async deleteCategory(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      if (!id) {
+        return res.status(400).json({ success: false, error: 'Category ID is required.' });
+      }
+      const result = await CategoryService.deleteCategory(id);
+      return res.json({
+        success: true,
+        message: 'Category deleted successfully.',
+        data: result,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: `Failed to delete category: ${err.message}`,
+      });
+    }
+  }
 }
+

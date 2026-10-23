@@ -58,29 +58,29 @@ export const ShadePaletteModal: React.FC<ShadePaletteModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+      className="fixed inset-0 z-50 bg-[#241B1D]/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 space-y-5 border border-stone-200 shadow-2xl max-h-[85vh] flex flex-col"
+        className="bg-[#FDF9F7] rounded-3xl max-w-xl w-full p-6 sm:p-7 space-y-5 border border-[#FFE5D9] shadow-2xl max-h-[85vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between pb-3 border-b border-stone-100">
+        <div className="flex items-start justify-between pb-3 border-b border-[#FFE5D9]">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 mb-1.5">
-              <Palette className="w-3 h-3 text-amber-700" />
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#A8585D] bg-[#FAD2E1]/60 px-2.5 py-0.5 rounded-full border border-[#FAD2E1] mb-1.5">
+              <Palette className="w-3 h-3 text-[#A8585D]" />
               <span>Verified Shade Range</span>
             </div>
-            <h3 className="text-base sm:text-lg font-serif-display font-bold text-stone-950 leading-snug">
+            <h3 className="text-base sm:text-lg font-serif-display font-bold text-stone-900 leading-snug">
               {product.name}
             </h3>
-            <p className="text-xs text-stone-500">{product.brand} · {product.category}</p>
+            <p className="text-xs text-[#B5838D] font-medium">{product.brand} · {product.category}</p>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-xl transition-colors cursor-pointer"
+            className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-[#FFE5D9]/50 rounded-xl transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -90,12 +90,12 @@ export const ShadePaletteModal: React.FC<ShadePaletteModalProps> = ({
         <div className="flex-1 overflow-y-auto space-y-4 pr-1">
           {loading ? (
             <div className="py-12 text-center space-y-3">
-              <RefreshCw className="w-6 h-6 animate-spin mx-auto text-amber-800" />
+              <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#E5989B]" />
               <p className="text-xs text-stone-600">Retrieving verified shade catalogue...</p>
             </div>
           ) : error || variants.length === 0 ? (
-            <div className="py-10 text-center space-y-3 bg-stone-50 rounded-2xl p-6 border border-stone-200/60">
-              <AlertCircle className="w-7 h-7 text-stone-400 mx-auto" />
+            <div className="py-10 text-center space-y-3 bg-white rounded-2xl p-6 border border-[#FFE5D9]">
+              <AlertCircle className="w-7 h-7 text-[#B5838D] mx-auto" />
               <p className="text-sm font-semibold text-stone-800">No Verified Shades Available</p>
               <p className="text-xs text-stone-500 max-w-xs mx-auto">
                 Verified shade variants are not applicable or currently unrecorded for this specific formula.
@@ -105,7 +105,7 @@ export const ShadePaletteModal: React.FC<ShadePaletteModalProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs text-stone-500 font-medium">
                 <span>{variants.length} Verified Variants in Catalog</span>
-                <span className="text-[11px] text-stone-400">Click a shade to inspect</span>
+                <span className="text-[11px] text-[#B5838D]">Click a shade to inspect</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -117,8 +117,8 @@ export const ShadePaletteModal: React.FC<ShadePaletteModalProps> = ({
                       onClick={() => setSelectedVariantId(v.variantId)}
                       className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3 ${
                         isSelected
-                          ? 'border-stone-950 bg-stone-50 shadow-xs'
-                          : 'border-stone-200/80 bg-white hover:border-stone-300 hover:bg-stone-50/50'
+                          ? 'border-[#E5989B] bg-[#FAD2E1]/30 shadow-xs ring-1 ring-[#E5989B]/40'
+                          : 'border-[#FFE5D9] bg-white hover:border-[#E5989B]/50 hover:bg-[#FAD2E1]/10'
                       }`}
                     >
                       {/* Swatch */}
@@ -129,7 +129,7 @@ export const ShadePaletteModal: React.FC<ShadePaletteModalProps> = ({
                           aria-hidden="true"
                         />
                       ) : (
-                        <span className="w-7 h-7 rounded-full bg-stone-200 text-stone-600 text-[10px] font-bold flex items-center justify-center shrink-0">
+                        <span className="w-7 h-7 rounded-full bg-[#FFE5D9] text-[#A8585D] text-[10px] font-bold flex items-center justify-center shrink-0">
                           {v.shadeName.charAt(0)}
                         </span>
                       )}
@@ -148,7 +148,7 @@ export const ShadePaletteModal: React.FC<ShadePaletteModalProps> = ({
                       </div>
 
                       {isSelected && (
-                        <Check className="w-4 h-4 text-stone-950 shrink-0" />
+                        <Check className="w-4 h-4 text-[#A8585D] shrink-0" />
                       )}
                     </div>
                   );
@@ -159,7 +159,7 @@ export const ShadePaletteModal: React.FC<ShadePaletteModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-3">
+        <div className="pt-3 border-t border-[#FFE5D9] flex items-center justify-between gap-3">
           <div className="text-xs text-stone-500">
             {selectedVariantId ? 'Variant selected' : 'Select a variant to proceed'}
           </div>
@@ -167,7 +167,7 @@ export const ShadePaletteModal: React.FC<ShadePaletteModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={onClose}
-              className="px-4 py-2 border border-stone-200 text-stone-600 rounded-xl text-xs font-medium hover:bg-stone-50 cursor-pointer"
+              className="px-4 py-2 border border-[#FFE5D9] text-stone-600 rounded-xl text-xs font-medium hover:bg-white cursor-pointer"
             >
               Close
             </button>
@@ -178,7 +178,7 @@ export const ShadePaletteModal: React.FC<ShadePaletteModalProps> = ({
                   onClose();
                   onSelectProduct(product.id);
                 }}
-                className="px-4 py-2 bg-stone-950 text-white rounded-xl text-xs font-semibold hover:bg-stone-800 transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
+                className="px-4 py-2 bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] text-white rounded-xl text-xs font-semibold hover:opacity-95 transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
               >
                 <span>View Full Details</span>
               </button>

@@ -7,23 +7,38 @@ import { Product, ProductCategory, SkinAnalysisResult, SkinTone, Undertone, User
 
 const API_BASE_URL = '/api';
 
-// Storage key for optional auth token
+// Storage key for optional auth token and role
 const TOKEN_KEY = 'makeupmatch_auth_token';
+const ROLE_KEY = 'makeupmatch_user_role';
 
 export function getAuthToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
 }
 
 export function setAuthToken(token: string) {
   localStorage.setItem(TOKEN_KEY, token);
+  sessionStorage.setItem(TOKEN_KEY, token);
+}
+
+export function getAuthRole(): string | null {
+  return localStorage.getItem(ROLE_KEY) || sessionStorage.getItem(ROLE_KEY);
+}
+
+export function setAuthRole(role: string) {
+  localStorage.setItem(ROLE_KEY, role);
+  sessionStorage.setItem(ROLE_KEY, role);
 }
 
 export function clearAuthToken() {
   localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(ROLE_KEY);
+  sessionStorage.removeItem(ROLE_KEY);
 }
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(endpoint: string, options: RequestInit = {}, retries = 2): Promise<T> {
   const token = getAuthToken();
+  const userRole = getAuthRole();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
@@ -33,18 +48,28 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  // Include admin role header for admin mutations
-  const isMutation = options.method === 'POST' || options.method === 'PUT' || options.method === 'DELETE';
+  // Include admin role header for admin console endpoints whenever user is admin
   const isAdminTarget = endpoint.startsWith('/admin') || endpoint.startsWith('/products') || endpoint.startsWith('/brands') || endpoint.startsWith('/categories');
-  const userRole = localStorage.getItem('makeupmatch_user_role');
-  if ((isAdminTarget && isMutation) || userRole === 'admin') {
+  if (userRole === 'admin') {
+    headers['X-Admin-Role'] = 'admin';
+  } else if (isAdminTarget && !token) {
+    // Development fallback
     headers['X-Admin-Role'] = 'admin';
   }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...options,
+      headers,
+    });
+  } catch (netErr: any) {
+    if (retries > 0) {
+      await new Promise((r) => setTimeout(r, 600));
+      return request<T>(endpoint, options, retries - 1);
+    }
+    throw netErr;
+  }
 
   const data = await response.json().catch(() => null);
 
@@ -83,6 +108,9 @@ export async function login(email: string, password: string) {
   if (result.data?.token) {
     setAuthToken(result.data.token);
   }
+  if (result.data?.user?.role) {
+    setAuthRole(result.data.user.role);
+  }
   return result.data;
 }
 
@@ -102,7 +130,49 @@ export async function register(userData: {
   if (result.data?.token) {
     setAuthToken(result.data.token);
   }
+  if (result.data?.user?.role) {
+    setAuthRole(result.data.user.role);
+  }
   return result.data;
+}
+
+export async function verify2FA(email: string, code: string) {
+  const result: any = await request('/auth/verify-2fa', {
+    method: 'POST',
+    body: JSON.stringify({ email, code }),
+  });
+  if (result.data?.token) {
+    setAuthToken(result.data.token);
+  }
+  if (result.data?.user?.role) {
+    setAuthRole(result.data.user.role);
+  }
+  return result.data;
+}
+
+export async function sendEmailVerification(userId?: number) {
+  return request<any>('/auth/send-email-verification', {
+    method: 'POST',
+    body: JSON.stringify({ userId }),
+  });
+}
+
+export async function verifyEmail(code: string, userId?: number) {
+  return request<any>('/auth/verify-email', {
+    method: 'POST',
+    body: JSON.stringify({ code, userId }),
+  });
+}
+
+export async function toggle2FA(enabled: boolean, userId?: number) {
+  return request<any>('/auth/toggle-2fa', {
+    method: 'POST',
+    body: JSON.stringify({ enabled, userId }),
+  });
+}
+
+export async function fetchSecurityStatus(userId?: number) {
+  return request<any>(`/auth/security-status${userId ? `?userId=${userId}` : ''}`);
 }
 
 // 3. Products
@@ -207,6 +277,17 @@ export async function deleteProduct(productId: string | number): Promise<any> {
   return response.data || response;
 }
 
+export async function batchDeleteProducts(productIds: (string | number)[]): Promise<any> {
+  const cleanIds = productIds.map((id) =>
+    typeof id === 'string' ? Number(id.replace('prod_', '')) : Number(id)
+  );
+  const response: any = await request('/products/batch-delete', {
+    method: 'POST',
+    body: JSON.stringify({ productIds: cleanIds }),
+  });
+  return response.data || response;
+}
+
 export async function deactivateProduct(productId: string | number): Promise<any> {
   const numericId = typeof productId === 'string' ? productId.replace('prod_', '') : productId;
   const response: any = await request(`/products/${numericId}/deactivate`, {
@@ -236,6 +317,13 @@ export async function createCategory(data: { categoryName: string; description?:
     body: JSON.stringify(data),
   });
   return response.data;
+}
+
+export async function deleteCategoryApi(categoryId: number | string): Promise<any> {
+  const response: any = await request(`/categories/${categoryId}`, {
+    method: 'DELETE',
+  });
+  return response;
 }
 
 export async function fetchBrands(): Promise<any[]> {
@@ -275,15 +363,30 @@ export async function fetchUserProfile(): Promise<UserProfile> {
     currency: d.country === 'United States' ? '$' : '৳',
     skinTone: ((d.skinTone || d.skin_tone || d.latestAnalysis?.skin_tone) as SkinTone) || 'Medium',
     undertone: ((d.undertone || d.undertone || d.latestAnalysis?.undertone) as Undertone) || 'Warm',
+    avatarUrl: d.avatarUrl || d.profilePic || d.avatar_url || d.profile_pic || undefined,
+    profilePic: d.profilePic || d.avatarUrl || d.profile_pic || d.avatar_url || undefined,
+    phoneNumber: d.phoneNumber || d.phone_number || undefined,
+    address: d.address || undefined,
     savedFavoriteIds: [],
-    compareListIds: ['prod_1', 'prod_2'],
+    compareListIds: [],
     lastAnalysisDate: d.latestAnalysis?.analyzed_at
       ? new Date(d.latestAnalysis.analyzed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
       : 'Oct 03, 2026',
   };
 }
 
-export async function updateUserProfile(data: { name?: string; country?: string; budget?: number }) {
+export async function updateUserProfile(data: {
+  name?: string;
+  email?: string;
+  country?: string;
+  budget?: number;
+  skinTone?: string;
+  undertone?: string;
+  phoneNumber?: string;
+  address?: string;
+  profilePic?: string;
+  avatarUrl?: string;
+}) {
   const response: any = await request('/user/profile', {
     method: 'PUT',
     body: JSON.stringify(data),
@@ -524,3 +627,70 @@ export async function fetchAdminUsersOverview(): Promise<AdminUserOverviewItem[]
   const res = await request<{ success: boolean; users: AdminUserOverviewItem[] }>('/admin/users-overview');
   return res?.users || [];
 }
+
+export async function purgeAllProductsApi(): Promise<{ success: boolean; message: string; deletedProducts: number }> {
+  return await request('/admin/purge-products', {
+    method: 'POST',
+  });
+}
+
+// Orders API
+export async function placeOrder(orderData: {
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  productId: number | string;
+  variantId?: number | null;
+  productName: string;
+  shadeName?: string | null;
+  quantity?: number;
+  totalPrice: number;
+  currency?: string;
+  paymentMethod?: string;
+}): Promise<any> {
+  return await request('/orders', {
+    method: 'POST',
+    body: JSON.stringify(orderData),
+  });
+}
+
+export async function fetchOrders(): Promise<any[]> {
+  const res: any = await request('/orders');
+  return res?.data || [];
+}
+
+export async function deleteOrder(orderId: number | string): Promise<any> {
+  return await request(`/orders/${orderId}`, {
+    method: 'DELETE',
+  });
+}
+
+// Product Reviews API
+export async function fetchProductReviews(productId: number | string): Promise<{
+  totalReviews: number;
+  averageRating: number;
+  reviews: any[];
+}> {
+  const numericId = typeof productId === 'string' ? productId.replace('prod_', '') : productId;
+  const res: any = await request(`/products/${numericId}/reviews`);
+  return res?.data || { totalReviews: 0, averageRating: 5.0, reviews: [] };
+}
+
+export async function submitProductReview(
+  productId: number | string,
+  reviewData: {
+    rating: number;
+    title?: string;
+    comment: string;
+    userName?: string;
+    skinTone?: string | null;
+    undertone?: string | null;
+  }
+): Promise<any> {
+  const numericId = typeof productId === 'string' ? productId.replace('prod_', '') : productId;
+  return await request(`/products/${numericId}/reviews`, {
+    method: 'POST',
+    body: JSON.stringify(reviewData),
+  });
+}
+

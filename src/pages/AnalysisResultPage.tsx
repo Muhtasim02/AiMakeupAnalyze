@@ -114,11 +114,11 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
       
       {/* Page Header */}
       <div className="text-center max-w-xl mx-auto">
-        <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-700 bg-amber-50 px-3 py-1 rounded-full mb-3 border border-amber-200">
-          <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+        <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#A8585D] bg-[#FAD2E1]/60 px-3 py-1 rounded-full mb-3 border border-[#FAD2E1]">
+          <Sparkles className="w-3.5 h-3.5 text-[#A8585D]" />
           <span>Skin Tone & Complexion Diagnostic</span>
         </div>
-        <h1 className="text-3xl sm:text-4xl font-serif-display font-bold text-stone-950">
+        <h1 className="text-3xl sm:text-4xl font-serif-display font-bold text-stone-900">
           Your Complexion Analysis
         </h1>
         <p className="text-sm text-stone-600 mt-2">
@@ -127,10 +127,10 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
       </div>
 
       {/* Medical Disclaimer Banner */}
-      <div className="p-3.5 bg-stone-100/90 rounded-2xl border border-stone-200 text-xs text-stone-600 flex items-start gap-2.5">
-        <Info className="w-4 h-4 text-stone-500 shrink-0 mt-0.5" />
+      <div className="p-3.5 bg-[#FFE5D9]/30 rounded-2xl border border-[#FFE5D9] text-xs text-stone-600 flex items-start gap-2.5">
+        <Info className="w-4 h-4 text-[#A8585D] shrink-0 mt-0.5" />
         <span className="leading-relaxed">
-          <strong>Important Notice:</strong> This result is a <strong>makeup recommendation aid</strong> only. It does not provide medically accurate skin classification, dermatological diagnoses, or clinical evaluations.
+          <strong className="font-semibold text-stone-900">Important Notice:</strong> This result is a <strong>makeup recommendation aid</strong> only. It does not provide medically accurate skin classification, dermatological diagnoses, or clinical evaluations.
         </span>
       </div>
 
@@ -151,14 +151,14 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
       )}
 
       {/* Main Analysis Card */}
-      <div className="bg-white rounded-3xl border border-stone-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-3xl border border-[#FFE5D9] shadow-sm overflow-hidden">
         
-        <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-stone-200">
+        <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-[#FFE5D9]">
           
           {/* Left Column: Visual Swatch & Image Preview */}
-          <div className="md:col-span-5 p-6 sm:p-8 bg-stone-50 flex flex-col justify-between space-y-6">
+          <div className="md:col-span-5 p-6 sm:p-8 bg-[#FDF9F7] flex flex-col justify-between space-y-6">
             <div className="space-y-4">
-              <div className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#B5838D]">
                 Spectrophotometric Complexion Swatch
               </div>
 
@@ -167,11 +167,11 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
                 className="w-full aspect-[4/3] rounded-2xl shadow-inner border border-black/10 flex flex-col justify-end p-4 transition-colors duration-500 relative overflow-hidden"
                 style={{ backgroundColor: activeSwatch }}
               >
-                <div className="bg-stone-950/85 backdrop-blur-md text-white rounded-xl p-3 text-xs shadow-sm">
-                  <div className="font-semibold text-stone-100">
+                <div className="bg-[#241B1D]/85 backdrop-blur-md text-white rounded-xl p-3 text-xs shadow-sm">
+                  <div className="font-semibold text-[#FFE5D9]">
                     {selectedTone} · {selectedUndertone} Spectrum
                   </div>
-                  <div className="font-mono-nums text-[11px] text-stone-400 mt-0.5">
+                  <div className="font-mono-nums text-[11px] text-[#FFB4A2] mt-0.5">
                     Hex: {activeSwatch}
                   </div>
                 </div>
@@ -179,7 +179,7 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
 
               {/* Small preview of analyzed face */}
               {analyzedImage && (
-                <div className="flex items-center gap-3 p-3 bg-white rounded-xl border border-stone-200 text-xs text-stone-600">
+                <div className="flex items-center gap-3 p-3 bg-white rounded-xl border border-[#FFE5D9] text-xs text-stone-600">
                   <img
                     src={analyzedImage}
                     alt="Analyzed source selfie"
@@ -194,7 +194,7 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
               )}
             </div>
 
-            <div className="text-xs text-stone-500 space-y-1.5 pt-4 border-t border-stone-200">
+            <div className="text-xs text-stone-500 space-y-1.5 pt-4 border-t border-[#FFE5D9]">
               <div className="flex items-center justify-between">
                 <span>Confidence Metric:</span>
                 <strong className="text-stone-900 font-mono-nums">{result.confidence}%</strong>
@@ -226,18 +226,18 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
             )}
 
             {/* Confidence Score & Classification */}
-            <div className="flex items-center justify-between pb-4 border-b border-stone-100">
+            <div className="flex items-center justify-between pb-4 border-b border-[#FFE5D9]">
               <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#B5838D]">
                   Confidence
                 </span>
-                <div className="text-3xl font-bold font-mono-nums text-stone-950 mt-0.5">
+                <div className="text-3xl font-bold font-mono-nums text-stone-900 mt-0.5">
                   {result.confidence}%
                 </div>
               </div>
 
               <div className="text-right">
-                <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#B5838D]">
                   Evaluation State
                 </span>
                 <div className={`text-xs font-semibold mt-1 ${isUnknown ? 'text-amber-700' : 'text-emerald-700'}`}>
@@ -248,11 +248,11 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
 
             {/* Structured Spec Highlights: Tone & Undertone */}
             <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200/80">
-                <div className="text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1">
+              <div className="p-4 bg-[#FDF9F7] rounded-2xl border border-[#FFE5D9]">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#B5838D] mb-1">
                   Skin Tone
                 </div>
-                <div className="text-2xl font-serif-display font-bold text-stone-950">
+                <div className="text-2xl font-serif-display font-bold text-stone-900">
                   {selectedTone}
                 </div>
                 <div className="text-xs text-stone-500 mt-1">
@@ -260,11 +260,11 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200/80">
-                <div className="text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1">
+              <div className="p-4 bg-[#FDF9F7] rounded-2xl border border-[#FFE5D9]">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#B5838D] mb-1">
                   Undertone
                 </div>
-                <div className="text-2xl font-serif-display font-bold text-stone-950">
+                <div className="text-2xl font-serif-display font-bold text-stone-900">
                   {selectedUndertone}
                 </div>
                 <div className="text-xs text-stone-500 mt-1">
@@ -275,9 +275,9 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
 
             {/* In-place Manual Editor when "Edit Result" is toggled */}
             {isEditing && (
-              <div className="p-5 bg-amber-50/70 rounded-2xl border border-amber-200 space-y-4 animate-fadeIn">
+              <div className="p-5 bg-[#FAD2E1]/20 rounded-2xl border border-[#E5989B]/50 space-y-4 animate-fadeIn">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-950 flex items-center gap-1.5">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#A8585D] flex items-center gap-1.5">
                     <Sliders className="w-3.5 h-3.5" />
                     <span>Manually Correct AI Result</span>
                   </h4>
@@ -300,8 +300,8 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
                           onClick={() => setSelectedTone(tone)}
                           className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                             selectedTone === tone
-                              ? 'bg-stone-900 text-white shadow-xs'
-                              : 'bg-white text-stone-700 border border-stone-300 hover:bg-stone-100'
+                              ? 'bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] text-white shadow-xs'
+                              : 'bg-white text-stone-700 border border-[#FFE5D9] hover:bg-[#FFE5D9]/40'
                           }`}
                         >
                           {tone}
@@ -320,8 +320,8 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
                           onClick={() => setSelectedUndertone(undertone)}
                           className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                             selectedUndertone === undertone
-                              ? 'bg-stone-900 text-white shadow-xs'
-                              : 'bg-white text-stone-700 border border-stone-300 hover:bg-stone-100'
+                              ? 'bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] text-white shadow-xs'
+                              : 'bg-white text-stone-700 border border-[#FFE5D9] hover:bg-[#FFE5D9]/40'
                           }`}
                         >
                           {undertone}
@@ -333,7 +333,7 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
                   <button
                     type="button"
                     onClick={handleApplyChanges}
-                    className="w-full py-2.5 bg-stone-900 text-white text-xs font-semibold uppercase tracking-wider rounded-xl hover:bg-stone-800 transition-colors cursor-pointer"
+                    className="w-full py-2.5 bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] hover:opacity-95 text-white text-xs font-semibold uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-sm"
                   >
                     Apply Corrections
                   </button>
@@ -342,17 +342,17 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
             )}
 
             {/* Primary Action Buttons: "Use This Result" and "Edit Result" */}
-            <div className="pt-4 border-t border-stone-200 flex flex-wrap items-center gap-3">
+            <div className="pt-4 border-t border-[#FFE5D9] flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 disabled={isSaving}
                 onClick={handleConfirmAndUse}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 text-xs font-semibold uppercase tracking-wider text-white bg-stone-950 hover:bg-stone-800 rounded-xl transition-all shadow-md cursor-pointer disabled:opacity-50"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 text-xs font-semibold uppercase tracking-wider text-white bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] hover:opacity-95 rounded-xl transition-all shadow-md cursor-pointer disabled:opacity-50"
               >
                 {isSaving ? (
                   <>
-                    <RefreshCw className="w-4 h-4 animate-spin text-amber-300" />
-                    <span>Saving to MySQL...</span>
+                    <RefreshCw className="w-4 h-4 animate-spin text-white" />
+                    <span>Saving to Database...</span>
                   </>
                 ) : (
                   <>
@@ -365,16 +365,16 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsEditing(!isEditing)}
-                className="px-5 py-3.5 text-xs font-semibold text-stone-800 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-5 py-3.5 text-xs font-semibold text-stone-800 bg-white hover:bg-[#FFE5D9]/40 border border-[#FFE5D9] rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
               >
-                <Edit3 className="w-3.5 h-3.5" />
+                <Edit3 className="w-3.5 h-3.5 text-[#A8585D]" />
                 <span>{isEditing ? 'Close Editor' : 'Edit Result'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={onAnalyzeAgain}
-                className="px-4 py-3.5 text-xs font-semibold text-stone-600 hover:text-stone-950 hover:bg-stone-100 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-3.5 text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-[#FFE5D9]/30 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Analyze Again</span>
@@ -388,9 +388,9 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
       </div>
 
       {/* Saved Diagnostic Profile Banner */}
-      <div className="p-4 rounded-2xl bg-stone-100/90 border border-stone-200 text-xs text-stone-600 flex items-center justify-between gap-4 overflow-x-auto">
+      <div className="p-4 rounded-2xl bg-[#FFE5D9]/30 border border-[#FFE5D9] text-xs text-stone-600 flex items-center justify-between gap-4 overflow-x-auto">
         <div className="flex items-center gap-2">
-          <Database className="w-4 h-4 text-emerald-600 shrink-0" />
+          <Database className="w-4 h-4 text-[#A8585D] shrink-0" />
           <span>Profile Saved: Confirmed results are stored in your secure personal profile.</span>
         </div>
       </div>

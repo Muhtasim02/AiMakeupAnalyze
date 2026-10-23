@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Shield,
   Plus,
@@ -25,6 +25,9 @@ import {
   Camera,
   Palette,
   EyeOff,
+  ArrowUpDown,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import { Product, UserProfile } from '../types';
 import { ProductShadesManager } from '../components/ProductShadesManager';
@@ -38,12 +41,15 @@ import {
   createProduct,
   updateProduct,
   deleteProduct,
+  batchDeleteProducts,
   deactivateProduct,
   updateProductAvailability,
   createBrand,
   createCategory,
+  deleteCategoryApi,
   fetchBrands,
   fetchCategories,
+  purgeAllProductsApi,
 } from '../services/api';
 
 interface AdminDashboardPageProps {
@@ -63,9 +69,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   onRefreshProducts,
   onAdminAuthenticated,
 }) => {
-  // Server-Side Authorization Check: Role must be 'admin'
+  // Server-Side Authorization Check: Role must be 'admin' or email admin@gmail.com
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
-    return currentUser?.role === 'admin';
+    return currentUser?.role === 'admin' || currentUser?.email?.toLowerCase() === 'admin@gmail.com';
   });
 
   const [adminEmailInput, setAdminEmailInput] = useState<string>('');
@@ -88,6 +94,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   // User Accounts
   const [usersList, setUsersList] = useState<AdminUserOverviewItem[]>([]);
+  const [userSearchQuery, setUserSearchQuery] = useState<string>('');
   const [isLoadingUsers, setIsLoadingUsers] = useState<boolean>(false);
 
   // Live Brands & Categories
@@ -113,6 +120,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [deactivateConfirmProduct, setDeactivateConfirmProduct] = useState<Product | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isDeactivating, setIsDeactivating] = useState<boolean>(false);
+  const [isPurgeModalOpen, setIsPurgeModalOpen] = useState<boolean>(false);
+  const [isPurgingProducts, setIsPurgingProducts] = useState<boolean>(false);
+
+  // Multi-Product Selection for Bulk Deletion
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState<boolean>(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState<boolean>(false);
+
+  // Sorting: Latest Added Product (default) vs Oldest Added Product vs Name vs Price
+  const [adminSortOrder, setAdminSortOrder] = useState<
+    'latest' | 'oldest' | 'name-asc' | 'name-desc' | 'price-asc' | 'price-desc'
+  >('latest');
 
   // Target product for edit or availability update
   const [selectedProduct, setSelectedProduct] = useState<any | null>(null);
@@ -139,8 +158,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     shadeNumber?: string;
     swatchHex?: string;
     swatchImageUrl?: string;
-    skinTone: string;
-    undertone: string;
+    skinTone?: string | null;
+    undertone?: string | null;
     imageUrl?: string;
     purchaseLink?: string;
     isVerified: boolean;
@@ -185,41 +204,76 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [importPreview, setImportPreview] = useState<any | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [isSavingImport, setIsSavingImport] = useState<boolean>(false);
+  const [isCustomCategoryMode, setIsCustomCategoryMode] = useState<boolean>(false);
+  const [customCategoryInput, setCustomCategoryInput] = useState<string>('');
+
+  // Category Deletion & Dynamic Refresh State
+  const [categoryToDelete, setCategoryToDelete] = useState<{ id: number | string; name: string } | null>(null);
+  const [isDeletingCategory, setIsDeletingCategory] = useState<boolean>(false);
+  const [isRefreshingMeta, setIsRefreshingMeta] = useState<boolean>(false);
 
   // Update authentication status when currentUser changes
   useEffect(() => {
-    if (currentUser?.role === 'admin') {
+    if (currentUser?.role === 'admin' || currentUser?.email?.toLowerCase() === 'admin@gmail.com') {
       setIsAdminAuthenticated(true);
     }
   }, [currentUser]);
 
+  // Load registered users from database
+  const loadUsers = async () => {
+    setIsLoadingUsers(true);
+    try {
+      const userAccounts = await fetchAdminUsersOverview();
+      if (Array.isArray(userAccounts)) {
+        setUsersList(userAccounts);
+        setStats((prev) => ({
+          ...prev,
+          totalUsers: userAccounts.length,
+        }));
+      }
+    } catch (err: any) {
+      console.warn('Failed to load user accounts:', err.message);
+    } finally {
+      setIsLoadingUsers(false);
+    }
+  };
+
   // Load Metadata when authenticated
   const loadMeta = async () => {
     if (!isAdminAuthenticated) return;
-    setIsLoadingUsers(true);
+    setIsRefreshingMeta(true);
     try {
-      const [brs, cats, statData, userAccounts] = await Promise.all([
+      const [brs, cats, statData] = await Promise.all([
         fetchBrands().catch(() => []),
         fetchCategories().catch(() => []),
         fetchAdminStats().catch(() => null),
-        fetchAdminUsersOverview().catch(() => []),
       ]);
-      if (brs && brs.length > 0) setBrands(brs);
-      if (cats && cats.length > 0) setCategories(cats);
+      if (Array.isArray(brs)) setBrands(brs);
+      if (Array.isArray(cats)) setCategories(cats);
       if (statData) setStats(statData);
-      if (userAccounts && userAccounts.length > 0) setUsersList(userAccounts);
     } catch (err: any) {
       console.warn('Metadata load notice:', err.message);
     } finally {
-      setIsLoadingUsers(false);
+      setIsRefreshingMeta(false);
     }
   };
 
   useEffect(() => {
     if (isAdminAuthenticated) {
       loadMeta();
+      loadUsers();
     }
   }, [isAdminAuthenticated]);
+
+  useEffect(() => {
+    if (isAdminAuthenticated) {
+      if (activeTab === 'users') {
+        loadUsers();
+      } else if (activeTab === 'brands_categories' || activeTab === 'import' || activeTab === 'products') {
+        loadMeta();
+      }
+    }
+  }, [activeTab, isAdminAuthenticated]);
 
   // Handle Admin Login submission
   const handleAdminLogin = async (e: React.FormEvent) => {
@@ -295,7 +349,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
 
     try {
-      await createProduct({
+      const created = await createProduct({
         name: formName.trim(),
         brandId: Number(formBrandId),
         categoryId: Number(formCategoryId),
@@ -313,10 +367,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         variants: formShades,
       });
 
-      setNotification({ type: 'success', message: `Product "${formName}" with ${formShades.length} shades created successfully.` });
+      if (created) {
+        setLocalProducts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+      }
+
+      setNotification({
+        type: 'success',
+        message: `Product "${formName}" with ${formShades.length} shades added to database successfully.`,
+      });
       setIsAddProductOpen(false);
       resetProductForm();
-      if (onRefreshProducts) onRefreshProducts();
+      if (onRefreshProducts) {
+        try {
+          await onRefreshProducts();
+        } catch (rfErr) {
+          console.warn('Silent refresh products notice:', rfErr);
+        }
+      }
       loadMeta();
     } catch (err: any) {
       setNotification({ type: 'error', message: `Failed to create product: ${err.message}` });
@@ -398,7 +465,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       });
       setIsEditProductOpen(false);
       setSelectedProduct(null);
-      if (onRefreshProducts) await onRefreshProducts();
+      if (onRefreshProducts) {
+        try {
+          await onRefreshProducts();
+        } catch (rfErr) {
+          console.warn('Silent refresh products notice:', rfErr);
+        }
+      }
       loadMeta();
     } catch (err: any) {
       setNotification({ type: 'error', message: `Failed to update product: ${err.message}` });
@@ -484,6 +557,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
   };
 
+  // Confirm Purge All Products Action
+  const handlePurgeAllProducts = async () => {
+    setIsPurgingProducts(true);
+    try {
+      const res = await purgeAllProductsApi();
+      setLocalProducts([]);
+      setStats((prev) => ({
+        ...prev,
+        totalProducts: 0,
+        activeProducts: 0,
+      }));
+      setNotification({
+        type: 'success',
+        message: res.message || 'All products have been purged from the catalog. Real accounts, brands, and categories are preserved.',
+      });
+      setIsPurgeModalOpen(false);
+      if (onRefreshProducts) await onRefreshProducts();
+      loadMeta();
+    } catch (err: any) {
+      setNotification({ type: 'error', message: `Failed to purge products: ${err.message}` });
+    } finally {
+      setIsPurgingProducts(false);
+    }
+  };
+
   // Update Availability Submit
   const handleUpdateAvailabilitySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -548,6 +646,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
   };
 
+  // Confirm Delete Category Action
+  const handleConfirmDeleteCategory = async () => {
+    if (!categoryToDelete) return;
+    setIsDeletingCategory(true);
+    try {
+      await deleteCategoryApi(categoryToDelete.id);
+      setCategories((prev) => prev.filter((c) => (c.categoryId || c.category_id) !== categoryToDelete.id));
+      setNotification({
+        type: 'success',
+        message: `Category "${categoryToDelete.name}" deleted successfully from database.`,
+      });
+      setCategoryToDelete(null);
+      await loadMeta();
+      if (onRefreshProducts) await onRefreshProducts();
+    } catch (err: any) {
+      setNotification({ type: 'error', message: `Failed to delete category: ${err.message}` });
+    } finally {
+      setIsDeletingCategory(false);
+    }
+  };
+
   // Unified Product Importer: Step 1 - Fetch Preview
   const handleFetchPreview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -567,7 +686,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       });
 
       if (res?.data) {
-        setImportPreview(res.data);
+        const item = res.data;
+        // Check if fetched category matches an existing category in database
+        const matchingCat = categories.find(
+          (c) => (c.categoryName || c.category_name)?.toLowerCase() === item.categoryName?.toLowerCase()
+        );
+        if (matchingCat) {
+          item.categoryName = matchingCat.categoryName || matchingCat.category_name;
+          setIsCustomCategoryMode(false);
+          setCustomCategoryInput('');
+        } else {
+          // If not in database, prepare custom category mode (only created in DB upon saving)
+          setIsCustomCategoryMode(true);
+          setCustomCategoryInput(item.categoryName || 'Foundation');
+        }
+        setImportPreview(item);
       } else {
         setImportError('No structured product information could be extracted from this URL.');
       }
@@ -595,8 +728,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         message: `Successfully imported "${importPreview.productName}" into product catalog (ID #${res?.productId}).`,
       });
       setImportPreview(null);
-      setImportUrlInput('');
-      if (onRefreshProducts) onRefreshProducts();
+      if (onRefreshProducts) {
+        try {
+          await onRefreshProducts();
+        } catch (rfErr) {
+          console.warn('Silent refresh products notice:', rfErr);
+        }
+      }
       loadMeta();
     } catch (err: any) {
       setNotification({ type: 'error', message: `Failed to save product: ${err.message}` });
@@ -687,19 +825,98 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setIsAvailabilityModalOpen(true);
   };
 
-  const filteredProducts = localProducts.filter((p) => {
-    const matchesSearch =
-      !adminSearch.trim() ||
-      p.name.toLowerCase().includes(adminSearch.toLowerCase()) ||
-      p.brand.toLowerCase().includes(adminSearch.toLowerCase()) ||
-      (p.shade && p.shade.toLowerCase().includes(adminSearch.toLowerCase()));
+  const filteredProducts = useMemo(() => {
+    const list = localProducts.filter((p) => {
+      const matchesSearch =
+        !adminSearch.trim() ||
+        p.name.toLowerCase().includes(adminSearch.toLowerCase()) ||
+        p.brand.toLowerCase().includes(adminSearch.toLowerCase()) ||
+        (p.shade && p.shade.toLowerCase().includes(adminSearch.toLowerCase()));
 
-    const matchesCategory =
-      categoryFilter === 'All' ||
-      p.category.toLowerCase() === categoryFilter.toLowerCase();
+      const matchesCategory =
+        categoryFilter === 'All' ||
+        p.category.toLowerCase() === categoryFilter.toLowerCase();
 
-    return matchesSearch && matchesCategory;
-  });
+      return matchesSearch && matchesCategory;
+    });
+
+    const getNumericId = (p: Product) => {
+      if (typeof p.productId === 'number') return p.productId;
+      const num = parseInt(String(p.id).replace('prod_', ''), 10);
+      return isNaN(num) ? 0 : num;
+    };
+
+    return [...list].sort((a, b) => {
+      if (adminSortOrder === 'latest') {
+        return getNumericId(b) - getNumericId(a);
+      }
+      if (adminSortOrder === 'oldest') {
+        return getNumericId(a) - getNumericId(b);
+      }
+      if (adminSortOrder === 'name-asc') {
+        return a.name.localeCompare(b.name);
+      }
+      if (adminSortOrder === 'name-desc') {
+        return b.name.localeCompare(a.name);
+      }
+      if (adminSortOrder === 'price-asc') {
+        return (a.price || 0) - (b.price || 0);
+      }
+      if (adminSortOrder === 'price-desc') {
+        return (b.price || 0) - (a.price || 0);
+      }
+      return 0;
+    });
+  }, [localProducts, adminSearch, categoryFilter, adminSortOrder]);
+
+  // Bulk Selection Handlers
+  const handleToggleSelectAll = () => {
+    if (selectedProductIds.length === filteredProducts.length && filteredProducts.length > 0) {
+      setSelectedProductIds([]);
+    } else {
+      setSelectedProductIds(filteredProducts.map((p) => p.id));
+    }
+  };
+
+  const handleToggleSelectProduct = (productId: string) => {
+    setSelectedProductIds((prev) =>
+      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
+  };
+
+  const handleClearSelection = () => {
+    setSelectedProductIds([]);
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    if (selectedProductIds.length === 0) return;
+    setIsBulkDeleting(true);
+    try {
+      await batchDeleteProducts(selectedProductIds);
+      setLocalProducts((prev) => prev.filter((p) => !selectedProductIds.includes(p.id)));
+      setNotification({
+        type: 'success',
+        message: `Successfully deleted ${selectedProductIds.length} products and their variants from SQLite database.`,
+      });
+      setSelectedProductIds([]);
+      setIsBulkDeleteModalOpen(false);
+      if (onRefreshProducts) {
+        try {
+          await onRefreshProducts();
+        } catch (rfErr) {
+          console.warn('Silent refresh products notice:', rfErr);
+        }
+      }
+      loadMeta();
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        message: `Failed to delete selected products: ${err.message}`,
+      });
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
 
   // ----------------------------------------------------
   // Unauthenticated / Permission Gate
@@ -947,8 +1164,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       {activeTab === 'products' && (
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-            <div className="flex flex-1 items-center gap-3">
-              <div className="relative flex-1 max-w-md">
+            <div className="flex flex-1 flex-wrap items-center gap-3">
+              <div className="relative flex-1 min-w-[200px] max-w-md">
                 <input
                   type="text"
                   placeholder="Search products by title, brand, or shade..."
@@ -962,7 +1179,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="text-xs bg-white border border-stone-200 rounded-xl px-3 py-2.5 text-stone-800 focus:outline-none"
+                className="text-xs bg-white border border-stone-200 rounded-xl px-3 py-2.5 text-stone-800 focus:outline-none cursor-pointer"
               >
                 <option value="All">All Categories</option>
                 {categories.map((c) => (
@@ -971,19 +1188,81 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </option>
                 ))}
               </select>
+
+              {/* Sort by Dropdown: Latest Added Product vs Oldest Added Product */}
+              <div className="flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
+                <ArrowUpDown className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+                <select
+                  value={adminSortOrder}
+                  onChange={(e) => setAdminSortOrder(e.target.value as any)}
+                  className="text-xs bg-transparent text-stone-800 font-medium focus:outline-none cursor-pointer border-none pr-1"
+                  title="Sort products"
+                >
+                  <option value="latest">Latest Added Product</option>
+                  <option value="oldest">Oldest Added Product</option>
+                  <option value="name-asc">Name: A to Z</option>
+                  <option value="name-desc">Name: Z to A</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                </select>
+              </div>
             </div>
 
-            <button
-              onClick={() => {
-                resetProductForm();
-                setIsAddProductOpen(true);
-              }}
-              className="px-4 py-2.5 bg-stone-950 text-white rounded-xl text-xs font-semibold hover:bg-stone-800 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add New Product</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setIsPurgeModalOpen(true)}
+                className="px-3.5 py-2.5 bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap"
+                title="Purge all fake products to start with clean catalog"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Purge All</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  resetProductForm();
+                  setIsAddProductOpen(true);
+                }}
+                className="px-4 py-2.5 bg-stone-950 text-white rounded-xl text-xs font-semibold hover:bg-stone-800 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add New Product</span>
+              </button>
+            </div>
           </div>
+
+          {/* BULK ACTION BAR (Visible when 1 or more products are selected) */}
+          {selectedProductIds.length > 0 && (
+            <div className="bg-stone-950 text-white px-5 py-3 rounded-2xl flex flex-wrap items-center justify-between gap-4 shadow-lg border border-stone-800 animate-fadeIn">
+              <div className="flex items-center gap-3">
+                <div className="w-6 h-6 rounded-lg bg-amber-400 text-stone-950 flex items-center justify-center text-xs font-bold font-mono">
+                  {selectedProductIds.length}
+                </div>
+                <div className="text-xs font-semibold text-white">
+                  <span>{selectedProductIds.length === 1 ? '1 product selected' : `${selectedProductIds.length} products selected`}</span>
+                  <span className="text-stone-400 font-normal ml-1.5 hidden sm:inline">(ready for bulk actions)</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleClearSelection}
+                  className="px-3 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white rounded-xl text-xs font-medium transition-colors cursor-pointer"
+                >
+                  Deselect All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsBulkDeleteModalOpen(true)}
+                  className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Selected ({selectedProductIds.length})</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Product Table */}
           <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs">
@@ -991,10 +1270,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <table className="w-full text-left text-xs text-stone-700">
                 <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 font-medium">
                   <tr>
+                    <th className="py-3 px-3 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedProductIds.length === filteredProducts.length && filteredProducts.length > 0}
+                        onChange={handleToggleSelectAll}
+                        title="Select or deselect all visible products"
+                        className="w-4 h-4 rounded border-stone-300 text-stone-900 focus:ring-stone-900 cursor-pointer accent-stone-900"
+                      />
+                    </th>
                     <th className="py-3 px-4">Product</th>
                     <th className="py-3 px-4">Brand</th>
                     <th className="py-3 px-4">Category</th>
-                    <th className="py-3 px-4">Shade</th>
+                    <th className="py-3 px-4">Shades & Swatches</th>
                     <th className="py-3 px-4">Tone / Undertone</th>
                     <th className="py-3 px-4">Price</th>
                     <th className="py-3 px-4">Availability</th>
@@ -1004,13 +1292,58 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <tbody className="divide-y divide-stone-100">
                   {filteredProducts.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-stone-500 text-xs">
-                        No products match your search criteria.
+                      <td colSpan={9} className="py-14 text-center">
+                        <div className="max-w-md mx-auto space-y-3">
+                          <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
+                            <Package className="w-6 h-6" />
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-stone-900 text-sm">Product Catalog is Clean & Ready</h4>
+                            <p className="text-stone-500 text-xs mt-1 leading-relaxed">
+                              All fake products have been removed. Use the Product Importer to import authentic products, extract shade hex colors, and configure skin tone compatibilities.
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-center gap-2 pt-2">
+                            <button
+                              onClick={() => setActiveTab('import')}
+                              className="px-4 py-2 bg-stone-900 text-white rounded-xl text-xs font-semibold hover:bg-stone-800 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                            >
+                              <DownloadCloud className="w-3.5 h-3.5" />
+                              <span>Go to Product Importer</span>
+                            </button>
+                            <button
+                              onClick={() => {
+                                resetProductForm();
+                                setIsAddProductOpen(true);
+                              }}
+                              className="px-4 py-2 bg-white border border-stone-200 text-stone-700 rounded-xl text-xs font-semibold hover:bg-stone-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Add Product Manually</span>
+                            </button>
+                          </div>
+                        </div>
                       </td>
                     </tr>
                   ) : (
-                    filteredProducts.slice(0, 50).map((p) => (
-                      <tr key={p.id} className="hover:bg-stone-50/70 transition-colors">
+                    filteredProducts.slice(0, 50).map((p) => {
+                      const isSelected = selectedProductIds.includes(p.id);
+                      return (
+                      <tr
+                        key={p.id}
+                        className={`transition-colors ${
+                          isSelected ? 'bg-amber-50/80 hover:bg-amber-100/60' : 'hover:bg-stone-50/70'
+                        }`}
+                      >
+                        <td className="py-3 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => handleToggleSelectProduct(p.id)}
+                            title={`Select ${p.name}`}
+                            className="w-4 h-4 rounded border-stone-300 text-stone-900 focus:ring-stone-900 cursor-pointer accent-stone-900"
+                          />
+                        </td>
                         <td className="py-3 px-4 flex items-center gap-3">
                           <img
                             src={p.imageUrl || p.image || '/src/assets/images/product_foundation_bottle_1791104563365.jpg'}
@@ -1031,11 +1364,38 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             {p.category}
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-mono text-[11px]">
-                          {p.shade || p.shadeName || '—'}
+                        <td className="py-3 px-4">
+                          <div className="space-y-1">
+                            <div className="font-medium text-stone-900 text-[11px] flex items-center gap-1.5">
+                              <span>{p.variants && p.variants.length > 0 ? `${p.variants.length} Shade${p.variants.length > 1 ? 's' : ''}` : (p.shade || p.shadeName || '1 Shade')}</span>
+                            </div>
+                            {p.variants && p.variants.length > 0 && (
+                              <div className="flex items-center gap-1 flex-wrap max-w-[150px]">
+                                {p.variants.slice(0, 5).map((v: any, vi: number) => (
+                                  <span
+                                    key={vi}
+                                    title={`${v.shadeName}${v.swatchHex ? ` (${v.swatchHex})` : ''} - ${v.skinTone || 'Unassigned'} / ${v.undertone || 'Unassigned'}`}
+                                    className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0 inline-block"
+                                    style={{ backgroundColor: v.swatchHex || '#D4A373' }}
+                                  />
+                                ))}
+                                {p.variants.length > 5 && (
+                                  <span className="text-[10px] text-stone-400 font-mono">+{p.variants.length - 5}</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 px-4 text-[11px]">
-                          {p.skinTone ? `${p.skinTone} / ${p.undertone || 'Any'}` : 'Universal'}
+                          {p.skinTone && p.undertone ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 text-stone-800 font-medium">
+                              {p.skinTone} / {p.undertone}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 font-medium border border-amber-200">
+                              Admin Setup Needed
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4 font-semibold text-stone-900">
                           {p.currency || '৳'} {p.price?.toLocaleString()}
@@ -1075,7 +1435,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </div>
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -1138,27 +1499,68 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-base font-semibold text-stone-950">Cosmetic Categories ({categories.length})</h2>
-                <p className="text-xs text-stone-500">Classification taxonomy for recommendations</p>
+                <h2 className="text-base font-semibold text-stone-950 flex items-center gap-2">
+                  <span>Cosmetic Categories ({categories.length})</span>
+                  {isRefreshingMeta && <RefreshCw className="w-3.5 h-3.5 animate-spin text-stone-500" />}
+                </h2>
+                <p className="text-xs text-stone-500">Classification taxonomy synced with product catalog</p>
               </div>
-              <button
-                onClick={() => setIsAddCategoryOpen(true)}
-                className="px-3 py-1.5 bg-stone-950 text-white rounded-xl text-xs font-semibold hover:bg-stone-800 cursor-pointer flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Category</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={loadMeta}
+                  disabled={isRefreshingMeta}
+                  className="px-2.5 py-1.5 border border-stone-200 text-stone-700 bg-white rounded-xl text-xs font-semibold hover:bg-stone-50 cursor-pointer flex items-center gap-1.5 shadow-2xs disabled:opacity-50"
+                  title="Refresh categories from database"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingMeta ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+                <button
+                  onClick={() => setIsAddCategoryOpen(true)}
+                  className="px-3 py-1.5 bg-stone-950 text-white rounded-xl text-xs font-semibold hover:bg-stone-800 cursor-pointer flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Category</span>
+                </button>
+              </div>
             </div>
 
             <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden divide-y divide-stone-100 max-h-[500px] overflow-y-auto shadow-xs">
-              {categories.map((c) => (
-                <div key={c.categoryId || c.category_id} className="p-3.5 text-xs">
-                  <div className="font-semibold text-stone-900">{c.categoryName || c.category_name}</div>
-                  <div className="text-[11px] text-stone-500 mt-0.5">
-                    {c.description || 'Standard cosmetic makeup category'}
-                  </div>
+              {categories.length === 0 ? (
+                <div className="p-8 text-center text-xs text-stone-500">
+                  No categories found. Click "Add Category" or import products to populate categories.
                 </div>
-              ))}
+              ) : (
+                categories.map((c) => {
+                  const catId = c.categoryId || c.category_id;
+                  const catName = c.categoryName || c.category_name;
+                  const count = c.productCount || c.product_count || 0;
+                  return (
+                    <div key={catId} className="p-3.5 text-xs flex items-center justify-between gap-3 hover:bg-stone-50/60 transition-colors">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-stone-900">{catName}</span>
+                          <span className="px-2 py-0.5 bg-stone-100 text-stone-600 rounded-full text-[10px] font-medium border border-stone-200">
+                            {count} products
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-stone-500 mt-0.5 truncate">
+                          {c.description || 'Standard cosmetic makeup category'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCategoryToDelete({ id: catId, name: catName })}
+                        className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0"
+                        title={`Delete ${catName}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
@@ -1241,25 +1643,186 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </div>
                 )}
 
-                <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 flex flex-col sm:flex-row gap-4 items-start">
-                  {importPreview.imageUrl && (
-                    <img
-                      src={importPreview.imageUrl}
-                      alt={importPreview.productName}
-                      className="w-20 h-20 object-cover rounded-xl border border-stone-200 shrink-0 bg-white"
-                    />
-                  )}
-                  <div className="space-y-1.5 flex-1 text-xs">
-                    <div className="font-bold text-stone-900 text-sm">{importPreview.productName}</div>
-                    <div className="text-stone-600">
-                      Brand: <strong className="text-stone-800">{importPreview.brandName}</strong> | Category:{' '}
-                      <strong className="text-stone-800">{importPreview.categoryName}</strong>
+                <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200 space-y-4">
+                  <div className="flex items-center justify-between pb-3 border-b border-stone-200/80">
+                    <span className="font-bold text-xs text-stone-900 uppercase tracking-wider flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Product Attributes (Editable Before Import)</span>
+                    </span>
+                    <span className="text-[11px] text-stone-500">
+                      Configure price & category prior to database commit
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Product Name */}
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-stone-700 mb-1">
+                        Product Title / Formulation Name
+                      </label>
+                      <input
+                        type="text"
+                        value={importPreview.productName || ''}
+                        onChange={(e) => setImportPreview({ ...importPreview, productName: e.target.value })}
+                        className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 font-medium text-stone-900"
+                        placeholder="Product Name"
+                      />
                     </div>
-                    <div className="text-stone-600">
-                      Total Shades Detected: <strong className="text-stone-900 font-bold">{importPreview.shades?.length || 1}</strong>
+
+                    {/* Brand Name */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-700 mb-1">
+                        Brand
+                      </label>
+                      <input
+                        type="text"
+                        value={importPreview.brandName || ''}
+                        onChange={(e) => setImportPreview({ ...importPreview, brandName: e.target.value })}
+                        className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 font-medium text-stone-900"
+                        placeholder="Brand Name"
+                      />
                     </div>
-                    <div className="text-stone-900 font-semibold text-sm">
-                      Price: {importPreview.currency || '৳'} {importPreview.price || 1500}
+
+                    {/* Price & Currency */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-700 mb-1 flex items-center justify-between">
+                        <span>Price & Currency (Editable)</span>
+                        <span className="text-amber-800 text-[10px] font-bold">Live Calibrated</span>
+                      </label>
+                      <div className="flex gap-2">
+                        <select
+                          value={importPreview.currency || '৳'}
+                          onChange={(e) => setImportPreview({ ...importPreview, currency: e.target.value })}
+                          className="px-2.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 font-bold text-stone-900 shrink-0 cursor-pointer"
+                        >
+                          <option value="৳">৳ BDT</option>
+                          <option value="$">$ USD</option>
+                          <option value="£">£ GBP</option>
+                          <option value="€">€ EUR</option>
+                          <option value="₹">₹ INR</option>
+                        </select>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={importPreview.price !== null && importPreview.price !== undefined ? importPreview.price : ''}
+                          onChange={(e) =>
+                            setImportPreview({
+                              ...importPreview,
+                              price: e.target.value === '' ? null : Number(e.target.value),
+                            })
+                          }
+                          className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 font-bold text-stone-900"
+                          placeholder="e.g. 1850"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Category Selection & New Category Creation */}
+                    <div className="sm:col-span-2 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[11px] font-semibold text-stone-700">
+                          Category Selection
+                        </label>
+                        {isCustomCategoryMode ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCustomCategoryMode(false);
+                              if (categories.length > 0) {
+                                const defaultName = categories[0].categoryName || categories[0].category_name;
+                                setImportPreview({ ...importPreview, categoryName: defaultName });
+                              }
+                            }}
+                            className="text-[11px] text-amber-800 hover:underline font-semibold cursor-pointer"
+                          >
+                            ← Choose from {categories.length} existing categories
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCustomCategoryMode(true);
+                              setCustomCategoryInput(importPreview.categoryName || '');
+                            }}
+                            className="text-[11px] text-amber-800 hover:underline font-semibold cursor-pointer"
+                          >
+                            + Enter New Category
+                          </button>
+                        )}
+                      </div>
+
+                      {isCustomCategoryMode ? (
+                        <div className="space-y-1">
+                          <input
+                            type="text"
+                            value={customCategoryInput}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCustomCategoryInput(val);
+                              setImportPreview({ ...importPreview, categoryName: val });
+                            }}
+                            className="w-full px-3 py-2 text-xs bg-amber-50/60 border border-amber-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 font-semibold text-amber-950"
+                            placeholder="Type new category name (e.g. Lip Gloss, Setting Spray, Serum Foundation)"
+                          />
+                          <p className="text-[11px] text-amber-800">
+                            ✨ <strong>New Category Note:</strong> This category is not in the database yet. It will only be created in the catalog when you confirm and save this product.
+                          </p>
+                        </div>
+                      ) : (
+                        <select
+                          value={importPreview.categoryName || ''}
+                          onChange={(e) => {
+                            if (e.target.value === '__NEW__') {
+                              setIsCustomCategoryMode(true);
+                              setCustomCategoryInput('');
+                            } else {
+                              setImportPreview({ ...importPreview, categoryName: e.target.value });
+                            }
+                          }}
+                          className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 font-semibold text-stone-900 cursor-pointer"
+                        >
+                          {categories.map((c) => {
+                            const name = c.categoryName || c.category_name;
+                            return (
+                              <option key={c.categoryId || c.category_id || name} value={name}>
+                                {name} ({c.productCount || c.product_count || 0} products)
+                              </option>
+                            );
+                          })}
+                          <option value="__NEW__">+ Add Custom / New Category...</option>
+                        </select>
+                      )}
+                    </div>
+
+                    {/* Image URL with Thumbnail Preview */}
+                    <div className="sm:col-span-2 flex items-center gap-3">
+                      {importPreview.imageUrl ? (
+                        <img
+                          src={importPreview.imageUrl}
+                          alt={importPreview.productName}
+                          className="w-14 h-14 object-cover rounded-xl border border-stone-200 shrink-0 bg-white shadow-2xs"
+                          onError={(e) => {
+                            (e.target as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <div className="w-14 h-14 rounded-xl border border-dashed border-stone-300 bg-stone-100 flex items-center justify-center text-stone-400 text-[10px] shrink-0">
+                          No Img
+                        </div>
+                      )}
+                      <div className="flex-1">
+                        <label className="block text-[11px] font-semibold text-stone-700 mb-1">
+                          Product Image URL
+                        </label>
+                        <input
+                          type="url"
+                          value={importPreview.imageUrl || ''}
+                          onChange={(e) => setImportPreview({ ...importPreview, imageUrl: e.target.value })}
+                          className="w-full px-3 py-1.5 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 text-stone-700"
+                          placeholder="https://..."
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1315,63 +1878,153 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       {/* ---------------------------------------------------- */}
       {activeTab === 'users' && (
         <div className="space-y-4">
-          <div>
-            <h2 className="text-base font-semibold text-stone-950">Registered User Accounts ({usersList.length})</h2>
-            <p className="text-xs text-stone-500">
-              Basic account registration data. Personal analysis history, orders, and favorites are kept private.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-semibold text-stone-950">Database Registered Accounts</h2>
+                <span className="px-2 py-0.5 bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold rounded-full">
+                  {usersList.length} Total
+                </span>
+              </div>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Live database user records stored in SQLite with calibrated complexions and roles.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={loadUsers}
+                disabled={isLoadingUsers}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-stone-200 hover:bg-stone-50 text-stone-700 rounded-xl text-xs font-medium transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+                title="Reload users from database"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingUsers ? 'animate-spin text-[#A33E5D]' : 'text-stone-500'}`} />
+                <span>{isLoadingUsers ? 'Refreshing...' : 'Refresh Users'}</span>
+              </button>
+            </div>
           </div>
 
+          {/* User Metrics & Quick Search Bar */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-stone-200 shadow-2xs">
+            <div className="relative flex-1">
+              <input
+                type="text"
+                value={userSearchQuery}
+                onChange={(e) => setUserSearchQuery(e.target.value)}
+                placeholder="Search accounts by name, email, country, or role..."
+                className="w-full text-xs bg-stone-50 border border-stone-200 rounded-xl pl-9 pr-3 py-2 text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-1 focus:ring-stone-400"
+              />
+              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-2.5" />
+            </div>
+
+            <div className="flex items-center gap-3 text-xs text-stone-600 px-1">
+              <div className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                <span>Admins: <strong>{usersList.filter((u) => u.role === 'admin').length}</strong></span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span>Users: <strong>{usersList.filter((u) => u.role !== 'admin').length}</strong></span>
+              </div>
+            </div>
+          </div>
+
+          {/* User Table */}
           <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-stone-700">
                 <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 font-medium">
                   <tr>
                     <th className="py-3 px-4">User ID</th>
-                    <th className="py-3 px-4">Full Name</th>
-                    <th className="py-3 px-4">Email Address</th>
-                    <th className="py-3 px-4">Role</th>
-                    <th className="py-3 px-4">Country</th>
-                    <th className="py-3 px-4">Registered Date</th>
+                    <th className="py-3 px-4">Account Member</th>
+                    <th className="py-3 px-4">System Role</th>
+                    <th className="py-3 px-4">Complexion Profile</th>
+                    <th className="py-3 px-4">Country & Budget</th>
+                    <th className="py-3 px-4">Joined Date</th>
                     <th className="py-3 px-4">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {usersList.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-stone-500 text-xs">
-                        {isLoadingUsers ? 'Loading registered users...' : 'No registered users found.'}
+                      <td colSpan={7} className="py-12 text-center text-stone-500 text-xs">
+                        {isLoadingUsers ? (
+                          <div className="flex flex-col items-center justify-center gap-2">
+                            <RefreshCw className="w-5 h-5 animate-spin text-stone-400" />
+                            <span>Loading registered users from database...</span>
+                          </div>
+                        ) : (
+                          <div className="space-y-1">
+                            <p className="font-semibold text-stone-700">No user accounts found in database.</p>
+                            <p className="text-[11px] text-stone-400">New signups will immediately appear here.</p>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ) : (
-                    usersList.map((u) => (
-                      <tr key={u.userId} className="hover:bg-stone-50/70 transition-colors">
-                        <td className="py-3 px-4 font-mono text-[11px] text-stone-500">#{u.userId}</td>
-                        <td className="py-3 px-4 font-semibold text-stone-900">{u.name}</td>
-                        <td className="py-3 px-4 text-stone-600">{u.email}</td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                              u.role === 'admin'
-                                ? 'bg-amber-100 text-amber-900 font-bold'
-                                : 'bg-stone-100 text-stone-700'
-                            }`}
-                          >
-                            {u.role || 'user'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4">{u.country || 'Bangladesh'}</td>
-                        <td className="py-3 px-4 text-stone-500 text-[11px]">
-                          {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'Recent'}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-medium">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                            Active
-                          </span>
-                        </td>
-                      </tr>
-                    ))
+                    usersList
+                      .filter((u) => {
+                        if (!userSearchQuery.trim()) return true;
+                        const q = userSearchQuery.toLowerCase();
+                        return (
+                          u.name?.toLowerCase().includes(q) ||
+                          u.email?.toLowerCase().includes(q) ||
+                          u.country?.toLowerCase().includes(q) ||
+                          u.role?.toLowerCase().includes(q) ||
+                          String(u.userId).includes(q)
+                        );
+                      })
+                      .map((u) => (
+                        <tr key={u.userId} className="hover:bg-stone-50/70 transition-colors">
+                          <td className="py-3 px-4 font-mono text-[11px] text-stone-500 font-medium">
+                            #{u.userId}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-7 h-7 rounded-full bg-stone-900 text-white flex items-center justify-center font-bold text-[11px] shrink-0">
+                                {u.name ? u.name.charAt(0).toUpperCase() : 'U'}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-stone-900">{u.name}</div>
+                                <div className="text-[11px] text-stone-500 font-mono">{u.email}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider ${
+                                u.role === 'admin'
+                                  ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                                  : 'bg-stone-100 text-stone-700 border border-stone-200'
+                              }`}
+                            >
+                              {u.role || 'user'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-1.5 text-[11px]">
+                              <span className="font-medium text-stone-800">{u.skinTone || 'Medium'}</span>
+                              <span className="text-stone-300">•</span>
+                              <span className="text-stone-600">{u.undertone || 'Warm'}</span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="text-[11px]">
+                              <div className="text-stone-800 font-medium">{u.country || 'Bangladesh'}</div>
+                              {u.budget && <div className="text-stone-400">Budget: ৳{u.budget.toLocaleString()}</div>}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-stone-500 text-[11px]">
+                            {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'Recent'}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                              Active
+                            </span>
+                          </td>
+                        </tr>
+                      ))
                   )}
                 </tbody>
               </table>
@@ -2011,6 +2664,65 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       )}
 
       {/* ---------------------------------------------------- */}
+      {/* MODAL: CONFIRM CATEGORY DELETION */}
+      {/* ---------------------------------------------------- */}
+      {categoryToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 space-y-5 border border-stone-200 shadow-2xl animate-fadeIn">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0 border border-red-200">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-stone-950 font-serif-display">
+                  Delete Category from Database?
+                </h3>
+                <p className="text-xs text-stone-600 leading-relaxed">
+                  Are you sure you want to remove <span className="font-semibold text-stone-900">"{categoryToDelete.name}"</span>?
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-stone-50 rounded-2xl border border-stone-200 text-xs text-stone-600 space-y-1">
+              <div>Category: <strong className="text-stone-900">{categoryToDelete.name}</strong></div>
+              <div className="text-[11px] text-stone-500">
+                Any existing products assigned to this category will remain intact in the database catalog.
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-stone-100">
+              <button
+                type="button"
+                disabled={isDeletingCategory}
+                onClick={() => setCategoryToDelete(null)}
+                className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingCategory}
+                onClick={handleConfirmDeleteCategory}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+              >
+                {isDeletingCategory ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting Category...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Yes, Delete Category</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------------------------------------------------- */}
       {/* MODAL: CONFIRM PERMANENT DELETE */}
       {/* ---------------------------------------------------- */}
       {deleteConfirmProduct && (
@@ -2128,6 +2840,131 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <>
                     <EyeOff className="w-3.5 h-3.5" />
                     <span>Deactivate & Hide</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------------------------------------------------- */}
+      {/* MODAL: CONFIRM PURGE ALL PRODUCTS */}
+      {/* ---------------------------------------------------- */}
+      {isPurgeModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 space-y-5 border border-stone-200 shadow-2xl">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-700 flex items-center justify-center shrink-0 border border-rose-200">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-stone-950 font-serif-display">
+                  Purge All Fake Products?
+                </h3>
+                <p className="text-xs text-stone-600 leading-relaxed">
+                  This will clean the entire product catalog, shade variants, and availability records so you can start with a fresh, authentic inventory.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-amber-50/80 border border-amber-200/90 rounded-2xl text-[11px] text-amber-900 space-y-1.5">
+              <div className="font-bold flex items-center gap-1.5 text-amber-950">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Protected Data (Will NOT be deleted):</span>
+              </div>
+              <ul className="list-disc pl-5 space-y-0.5 text-stone-600">
+                <li>All user & administrator accounts and passwords</li>
+                <li>All 42 cosmetics brands and 16 categories</li>
+                <li>Customer skin analysis profiles and order history</li>
+              </ul>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-stone-100">
+              <button
+                type="button"
+                disabled={isPurgingProducts}
+                onClick={() => setIsPurgeModalOpen(false)}
+                className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isPurgingProducts}
+                onClick={handlePurgeAllProducts}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+              >
+                {isPurgingProducts ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Purging Catalog...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Yes, Purge Products</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------------------------------------------------- */}
+      {/* MODAL: CONFIRM BULK DELETE PRODUCTS */}
+      {/* ---------------------------------------------------- */}
+      {isBulkDeleteModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 space-y-5 border border-stone-200 shadow-2xl animate-fadeIn">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-700 flex items-center justify-center shrink-0 border border-rose-200">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-stone-950 font-serif-display">
+                  Delete {selectedProductIds.length} Selected {selectedProductIds.length === 1 ? 'Product' : 'Products'}?
+                </h3>
+                <p className="text-xs text-stone-600 leading-relaxed">
+                  Are you sure you want to permanently delete {selectedProductIds.length} selected products? This will remove all their shade variants, HEX swatches, and availability records from the SQLite database.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl text-[11px] text-stone-700 space-y-1">
+              <div className="font-semibold text-stone-900">This bulk operation will:</div>
+              <ul className="list-disc pl-5 space-y-0.5 text-stone-600">
+                <li>Delete {selectedProductIds.length} product entries from SQLite `products`</li>
+                <li>Cascade deletion of all associated `product_variants` & `product_availability`</li>
+                <li>Remove references from customer favorites and recommendations</li>
+              </ul>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-stone-100">
+              <button
+                type="button"
+                disabled={isBulkDeleting}
+                onClick={() => setIsBulkDeleteModalOpen(false)}
+                className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isBulkDeleting}
+                onClick={handleConfirmBulkDelete}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+              >
+                {isBulkDeleting ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting {selectedProductIds.length} Products...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Yes, Delete Selected ({selectedProductIds.length})</span>
                   </>
                 )}
               </button>

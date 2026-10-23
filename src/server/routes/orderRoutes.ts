@@ -1,85 +1,107 @@
-import { Router, Response } from 'express';
-import { requireAuth, optionalAuth, AuthRequest } from '../middleware/auth';
-import { pool } from '../config/db';
+import { Router, Request, Response } from 'express';
+import { OrderService } from '../services/orderService';
+import { optionalAuth, AuthRequest } from '../middleware/auth';
 
 const router = Router();
 
-/**
- * POST /api/orders
- * Places a real cosmetic order for the authenticated user, saving directly to the shared database
- */
+// POST /api/orders - Place a new product order
 router.post('/', optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 2; // Default to active member if session not initialized
     const {
+      customerName,
+      customerPhone,
+      deliveryAddress,
       productId,
+      variantId,
       productName,
       shadeName,
-      price = 1500,
-      currency = '৳',
-      quantity = 1,
-      shippingAddress = 'Dhaka, Bangladesh',
-      itemsSummary,
+      quantity,
+      totalPrice,
+      currency,
+      paymentMethod,
     } = req.body;
 
-    const summary = itemsSummary || (productName ? `${productName}${shadeName ? ` (${shadeName})` : ''} x${quantity}` : 'Cosmetic Foundation Formulation');
-    const totalAmount = Number(price) * Number(quantity);
-    const orderNumber = `ORD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const userId = req.user?.userId || null;
 
-    const [insertResult]: any = await pool.query(
-      `INSERT INTO orders (user_id, order_number, total_amount, currency, status, items_count, items_summary, shipping_address)
-       VALUES (?, ?, ?, ?, 'Confirmed', ?, ?, ?)`,
-      [userId, orderNumber, totalAmount, currency, quantity, summary, shippingAddress]
-    );
+    if (!customerName || !customerPhone || !deliveryAddress || !productId) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please provide recipient name, phone, delivery address, and product details.',
+      });
+    }
+
+    const numericProductId = typeof productId === 'string'
+      ? Number(productId.replace('prod_', ''))
+      : Number(productId);
+
+    const order = await OrderService.createOrder({
+      userId,
+      customerName,
+      customerPhone,
+      deliveryAddress,
+      productId: numericProductId,
+      variantId: variantId ? Number(variantId) : null,
+      productName: productName || 'Cosmetic Product',
+      shadeName,
+      quantity: Number(quantity) || 1,
+      totalPrice: Number(totalPrice),
+      currency: currency || '৳',
+      paymentMethod: paymentMethod || 'Cash on Delivery',
+    });
 
     return res.status(201).json({
       success: true,
-      message: `Order #${orderNumber} successfully placed and confirmed in database!`,
-      data: {
-        orderId: insertResult.insertId,
-        orderNumber,
-        userId,
-        totalAmount,
-        currency,
-        status: 'Confirmed',
-        itemsCount: quantity,
-        itemsSummary: summary,
-        shippingAddress,
-        createdAt: new Date().toISOString(),
-      },
+      message: 'Your order has been placed successfully and confirmed in the database!',
+      data: order,
     });
   } catch (err: any) {
-    console.error('Order creation error:', err);
+    console.error('Error placing order:', err);
     return res.status(500).json({
       success: false,
-      error: `Failed to create order: ${err.message}`,
+      error: `Failed to place order: ${err.message}`,
     });
   }
 });
 
-/**
- * GET /api/orders
- * Returns all orders for the current authenticated user
- */
+// GET /api/orders - Get orders
 router.get('/', optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 2;
-    const [rows]: any = await pool.query(
-      `SELECT order_id, order_number, total_amount, currency, status, items_count, items_summary, shipping_address, created_at
-       FROM orders
-       WHERE user_id = ?
-       ORDER BY order_id DESC`,
-      [userId]
-    );
-
+    const userId = req.user?.userId || null;
+    const orders = await OrderService.getOrders(userId);
     return res.json({
       success: true,
-      data: rows || [],
+      data: orders,
     });
   } catch (err: any) {
     return res.status(500).json({
       success: false,
-      error: `Failed to retrieve orders: ${err.message}`,
+      error: `Failed to fetch orders: ${err.message}`,
+    });
+  }
+});
+
+// DELETE /api/orders/:id - Delete / Cancel placed order from database
+router.delete('/:id', optionalAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const orderId = Number(req.params.id);
+    if (!orderId || isNaN(orderId)) {
+      return res.status(400).json({
+        success: false,
+        error: 'A valid numeric order ID is required.',
+      });
+    }
+
+    const result = await OrderService.deleteOrder(orderId);
+    return res.json({
+      success: true,
+      data: result,
+      message: result.message,
+    });
+  } catch (err: any) {
+    console.error('Error deleting order:', err);
+    return res.status(500).json({
+      success: false,
+      error: `Failed to delete order: ${err.message}`,
     });
   }
 });

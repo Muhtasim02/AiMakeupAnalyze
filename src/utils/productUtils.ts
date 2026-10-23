@@ -72,7 +72,7 @@ const SWATCH_PALETTE: Record<string, Record<string, string>> = {
 /**
  * Returns an authentic cosmetic hex color for a given skin tone & undertone
  */
-export function getSwatchHex(tone?: string, undertone?: string, shadeName?: string): string {
+export function getSwatchHex(tone?: string | null, undertone?: string | null, shadeName?: string | null): string {
   const normTone = (tone || 'Medium').trim();
   const normUndertone = (undertone || 'Warm').trim();
 
@@ -203,23 +203,66 @@ export function deduplicateAndGroupProducts(
     const sortedVariants = [...variants].sort((a, b) => a.shadeName.localeCompare(b.shadeName));
 
     // Choose default active variant:
-    // If user has preferred tone & undertone, pick the closest matching variant
-    let defaultVariant = sortedVariants[0];
+    // Priority 1: When preferredTone (and optional preferredUndertone) is specified (e.g. after skin analysis),
+    // find the authentic shade variant matching the customer's analyzed profile!
+    let defaultVariant: ProductVariant | undefined;
 
-    if (preferredTone && preferredTone !== 'All') {
-      const exactMatch = sortedVariants.find(
-        (v) =>
-          v.skinTone?.toLowerCase() === preferredTone.toLowerCase() &&
-          (!preferredUndertone || preferredUndertone === 'All' || v.undertone?.toLowerCase() === preferredUndertone.toLowerCase())
-      );
-      if (exactMatch) {
-        defaultVariant = exactMatch;
-      } else {
-        const toneMatch = sortedVariants.find(
-          (v) => v.skinTone?.toLowerCase() === preferredTone.toLowerCase()
-        );
-        if (toneMatch) defaultVariant = toneMatch;
+    if (preferredTone && preferredTone !== 'All' && preferredTone !== 'Unknown') {
+      const pTone = preferredTone.toLowerCase();
+      const pUnder = preferredUndertone && preferredUndertone !== 'All' && preferredUndertone !== 'Unknown'
+        ? preferredUndertone.toLowerCase()
+        : null;
+
+      // 1. Verified variant matching both skinTone AND undertone (or neutral/universal undertone)
+      defaultVariant = sortedVariants.find((v) => {
+        const vTone = (v.skinTone || '').toLowerCase();
+        const vUnder = (v.undertone || '').toLowerCase();
+        const toneMatches = vTone === pTone || vTone === 'universal';
+        const underMatches = !pUnder || vUnder === pUnder || vUnder === 'neutral' || vUnder === 'universal' || pUnder === 'neutral';
+        return v.isVerified && toneMatches && underMatches;
+      });
+
+      // 2. Any variant matching both skinTone AND undertone
+      if (!defaultVariant) {
+        defaultVariant = sortedVariants.find((v) => {
+          const vTone = (v.skinTone || '').toLowerCase();
+          const vUnder = (v.undertone || '').toLowerCase();
+          const toneMatches = vTone === pTone || vTone === 'universal';
+          const underMatches = !pUnder || vUnder === pUnder || vUnder === 'neutral' || vUnder === 'universal';
+          return toneMatches && underMatches;
+        });
       }
+
+      // 3. Verified variant matching skinTone
+      if (!defaultVariant) {
+        defaultVariant = sortedVariants.find((v) => {
+          const vTone = (v.skinTone || '').toLowerCase();
+          return v.isVerified && (vTone === pTone || vTone === 'universal');
+        });
+      }
+
+      // 4. Any variant matching skinTone
+      if (!defaultVariant) {
+        defaultVariant = sortedVariants.find((v) => {
+          const vTone = (v.skinTone || '').toLowerCase();
+          return vTone === pTone || vTone === 'universal';
+        });
+      }
+    }
+
+    // Priority 2: If no tone match or no tone specified, check if baseProduct has a designated target shade
+    if (!defaultVariant) {
+      const targetShade = baseProduct.shade || baseProduct.shadeName;
+      if (targetShade) {
+        defaultVariant = sortedVariants.find(
+          (v) => v.shadeName.toLowerCase() === targetShade.toLowerCase()
+        );
+      }
+    }
+
+    // Priority 3: Fallback to first variant
+    if (!defaultVariant) {
+      defaultVariant = sortedVariants[0];
     }
 
     const finalized: Product = {

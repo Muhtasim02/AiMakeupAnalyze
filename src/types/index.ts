@@ -21,8 +21,8 @@ export interface ProductVariant {
   colorFamily?: string;
   swatchHex?: string;
   swatchImageUrl?: string;
-  skinTone?: SkinTone | string;
-  undertone?: Undertone | string;
+  skinTone?: SkinTone | string | null;
+  undertone?: Undertone | string | null;
   imageUrl?: string;
   purchaseLink?: string;
   isVerified?: boolean;
@@ -42,8 +42,8 @@ export interface Product {
   categoryId?: number;
   price: number;
   currency: string;
-  skinTone?: SkinTone | string;
-  undertone?: Undertone | string;
+  skinTone?: SkinTone | string | null;
+  undertone?: Undertone | string | null;
   shade?: string;
   shadeName?: string;
   shadeHex?: string;
@@ -77,6 +77,8 @@ export interface Product {
   budgetCategory?: 'best_match' | 'slightly_above' | 'alternative';
   localPrice?: number;
   localCurrency?: string;
+  createdAt?: string;
+  created_at?: string;
   availabilityList?: Array<{
     availabilityId: number;
     country: string;
@@ -95,13 +97,19 @@ export interface UserProfile {
   role?: 'admin' | 'user';
   skinTone: SkinTone;
   undertone: Undertone;
-  budget: number;
+  budget?: number;
   currency: string;
   country: string;
   avatarUrl?: string;
+  profilePic?: string;
+  phoneNumber?: string;
+  phone_number?: string;
+  address?: string;
   savedFavoriteIds: string[];
   compareListIds: string[];
   lastAnalysisDate?: string;
+  isEmailVerified?: boolean;
+  twoFactorEnabled?: boolean;
 }
 
 export interface SkinAnalysisResult {

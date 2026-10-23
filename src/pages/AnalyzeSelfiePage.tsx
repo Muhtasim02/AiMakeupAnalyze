@@ -217,11 +217,11 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
       
       {/* Page Title & Context */}
       <div className="text-center max-w-xl mx-auto">
-        <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-700 bg-amber-50 px-3 py-1 rounded-full mb-3 border border-amber-200">
-          <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+        <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#A8585D] bg-[#FAD2E1]/60 px-3 py-1 rounded-full mb-3 border border-[#FAD2E1]">
+          <Sparkles className="w-3.5 h-3.5 text-[#A8585D]" />
           <span>Complexion Shade Diagnostics</span>
         </div>
-        <h1 className="text-3xl sm:text-4xl font-serif-display font-bold text-stone-950">
+        <h1 className="text-3xl sm:text-4xl font-serif-display font-bold text-stone-900">
           Analyze Your Skin Tone
         </h1>
         <p className="text-sm text-stone-600 mt-2">
@@ -230,10 +230,10 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
       </div>
 
       {/* Non-Medical Disclaimer Banner */}
-      <div className="p-3.5 bg-stone-100/90 rounded-2xl border border-stone-200 text-xs text-stone-600 flex items-start gap-2.5">
-        <Info className="w-4 h-4 text-stone-500 shrink-0 mt-0.5" />
+      <div className="p-3.5 bg-[#FFE5D9]/30 rounded-2xl border border-[#FFE5D9] text-xs text-stone-600 flex items-start gap-2.5">
+        <Info className="w-4 h-4 text-[#A8585D] shrink-0 mt-0.5" />
         <span className="leading-relaxed">
-          <strong>Cosmetic Aid Notice:</strong> This analysis is designed purely as a cosmetic makeup shade recommendation aid and does not provide medically accurate skin classification, dermatological diagnoses, or clinical evaluations.
+          <strong className="font-semibold text-stone-900">Cosmetic Aid Notice:</strong> This analysis is designed purely as a cosmetic makeup shade recommendation aid and does not provide medically accurate skin classification, dermatological diagnoses, or clinical evaluations.
         </span>
       </div>
 
@@ -254,12 +254,12 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
       )}
 
       {/* Main Analysis Container */}
-      <div className="bg-white rounded-3xl border border-stone-200 shadow-sm p-6 sm:p-10 space-y-8">
+      <div className="bg-white rounded-3xl border border-[#FFE5D9] shadow-sm p-6 sm:p-10 space-y-8">
         
         {/* Live Webcam Stream Mode */}
         {isCameraActive ? (
           <div className="space-y-4 text-center">
-            <div className="relative inline-block max-w-md w-full rounded-2xl overflow-hidden border-2 border-stone-900 shadow-md bg-black">
+            <div className="relative inline-block max-w-md w-full rounded-2xl overflow-hidden border-2 border-[#241B1D] shadow-md bg-black">
               <video
                 ref={videoRef}
                 autoPlay
@@ -268,7 +268,7 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
                 onLoadedMetadata={() => videoRef.current?.play()}
                 className="w-full h-80 object-cover object-center transform -scale-x-100"
               />
-              <div className="absolute top-3 left-3 px-2.5 py-1 bg-stone-950/80 text-white rounded-full text-[11px] font-medium flex items-center gap-1.5">
+              <div className="absolute top-3 left-3 px-2.5 py-1 bg-[#241B1D]/80 text-white rounded-full text-[11px] font-medium flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
                 <span>Live Viewfinder</span>
               </div>
@@ -277,15 +277,15 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
               <button
                 type="button"
                 onClick={capturePhoto}
-                className="inline-flex items-center gap-2 px-6 py-3 bg-stone-950 hover:bg-stone-800 text-white text-xs font-semibold uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md"
+                className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] hover:opacity-95 text-white text-xs font-semibold uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md"
               >
-                <Camera className="w-4 h-4 text-amber-300" />
+                <Camera className="w-4 h-4 text-white" />
                 <span>Capture Selfie</span>
               </button>
               <button
                 type="button"
                 onClick={stopCamera}
-                className="px-4 py-3 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                className="px-4 py-3 bg-[#FFE5D9]/40 hover:bg-[#FFE5D9]/70 text-stone-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer border border-[#FFE5D9]"
               >
                 Cancel
               </button>
@@ -302,13 +302,13 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
             onDrop={handleDrop}
             className={`relative border-2 border-dashed rounded-2xl p-6 sm:p-10 text-center transition-all ${
               isDragging
-                ? 'border-stone-900 bg-stone-50'
-                : 'border-stone-300 hover:border-stone-400 bg-stone-50/50'
+                ? 'border-[#E5989B] bg-[#FAD2E1]/20'
+                : 'border-[#FFE5D9] hover:border-[#E5989B] bg-[#FDF9F7]'
             }`}
           >
             {selectedImage ? (
               <div className="space-y-4">
-                <div className="relative inline-block max-w-sm rounded-2xl overflow-hidden border border-stone-200 shadow-sm">
+                <div className="relative inline-block max-w-sm rounded-2xl overflow-hidden border border-[#FFE5D9] shadow-sm">
                   <img
                     src={selectedImage}
                     alt="Selected selfie for analysis"
@@ -318,13 +318,13 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
 
                   {/* Overlaid Scanning Reticle when analyzing */}
                   {isAnalyzing && (
-                    <div className="absolute inset-0 bg-stone-950/70 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-4 animate-fadeIn">
-                      <RefreshCw className="w-10 h-10 animate-spin text-amber-400" />
+                    <div className="absolute inset-0 bg-[#241B1D]/80 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-4 animate-fadeIn">
+                      <RefreshCw className="w-10 h-10 animate-spin text-[#FFB4A2]" />
                       <div className="space-y-1">
-                        <div className="text-base font-serif-display font-semibold">
+                        <div className="text-base font-serif-display font-semibold text-[#FFE5D9]">
                           Analyzing your skin...
                         </div>
-                        <p className="text-xs text-stone-300 max-w-xs leading-relaxed">
+                        <p className="text-xs text-[#FFE5D9]/80 max-w-xs leading-relaxed">
                           Examining visible skin characteristics, lighting, and undertone temperature.
                         </p>
                       </div>
@@ -336,7 +336,7 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedImage(null)}
-                      className="absolute top-3 right-3 p-1.5 bg-stone-900/80 hover:bg-stone-900 text-white rounded-full transition-colors cursor-pointer"
+                      className="absolute top-3 right-3 p-1.5 bg-[#241B1D]/80 hover:bg-[#241B1D] text-white rounded-full transition-colors cursor-pointer"
                       title="Remove Photo"
                     >
                       <X className="w-4 h-4" />
@@ -349,16 +349,16 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
                     type="button"
                     disabled={isAnalyzing}
                     onClick={() => fileInputRef.current?.click()}
-                    className="text-xs font-semibold text-stone-700 hover:text-stone-950 underline cursor-pointer disabled:opacity-50"
+                    className="text-xs font-semibold text-[#A8585D] hover:underline cursor-pointer disabled:opacity-50"
                   >
                     Choose a different photo
                   </button>
-                  <span className="text-stone-300">·</span>
+                  <span className="text-[#FFE5D9]">·</span>
                   <button
                     type="button"
                     disabled={isAnalyzing}
                     onClick={startCamera}
-                    className="text-xs font-semibold text-stone-700 hover:text-stone-950 underline cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                    className="text-xs font-semibold text-[#A8585D] hover:underline cursor-pointer disabled:opacity-50 flex items-center gap-1"
                   >
                     <Video className="w-3.5 h-3.5" />
                     <span>Open Live Camera</span>
@@ -367,7 +367,7 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
               </div>
             ) : (
               <div className="space-y-4 py-8">
-                <div className="w-14 h-14 bg-stone-100 rounded-full mx-auto flex items-center justify-center text-stone-600">
+                <div className="w-14 h-14 bg-[#FAD2E1]/50 rounded-2xl mx-auto flex items-center justify-center text-[#A8585D] border border-[#FFE5D9]">
                   <Upload className="w-6 h-6" />
                 </div>
                 <div className="space-y-1">
@@ -382,7 +382,7 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold uppercase tracking-wider rounded-xl transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] hover:opacity-95 text-white text-xs font-semibold uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md"
                   >
                     <Upload className="w-4 h-4" />
                     <span>Upload From Device</span>
@@ -390,9 +390,9 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
                   <button
                     type="button"
                     onClick={startCamera}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-900 text-xs font-semibold uppercase tracking-wider rounded-xl transition-colors cursor-pointer border border-stone-300"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-white hover:bg-[#FFE5D9]/40 text-stone-800 text-xs font-semibold uppercase tracking-wider rounded-xl transition-all cursor-pointer border border-[#FFE5D9]"
                   >
-                    <Camera className="w-4 h-4 text-stone-700" />
+                    <Camera className="w-4 h-4 text-[#A8585D]" />
                     <span>Open Live Camera</span>
                   </button>
                 </div>
@@ -413,12 +413,17 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
         {/* Reference Samples Selector */}
         {!isAnalyzing && !isCameraActive && (
           <div className="space-y-3 pt-2">
-            <div className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Or pick a reference portrait to test skin analysis:
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#A8585D] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#A8585D]" />
+                <span>Reference Complexion Portraits ({sampleUploadImages.length} Calibrated Tones)</span>
+              </div>
+              <span className="text-[11px] text-[#B5838D] hidden sm:inline">Click any portrait to analyze with AI</span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
               {sampleUploadImages.map((img) => {
                 const imgSrc = img.fallbackLocal || img.url;
+                const isSelected = selectedImage === imgSrc;
                 return (
                   <button
                     key={img.id}
@@ -427,24 +432,32 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
                       setSelectedImage(imgSrc);
                       setErrorMessage(null);
                     }}
-                    className={`relative rounded-xl overflow-hidden border p-1 text-left transition-all cursor-pointer ${
-                      selectedImage === imgSrc
-                        ? 'border-stone-900 ring-2 ring-stone-900/20 bg-stone-50'
-                        : 'border-stone-200 hover:border-stone-400 bg-white'
+                    className={`relative rounded-xl overflow-hidden border p-1.5 text-left transition-all cursor-pointer group ${
+                      isSelected
+                        ? 'border-[#E5989B] ring-2 ring-[#E5989B]/40 bg-[#FAD2E1]/20 shadow-sm'
+                        : 'border-[#FFE5D9] hover:border-[#E5989B]/50 bg-white hover:shadow-xs'
                     }`}
                   >
-                    <img
-                      src={imgSrc}
-                      alt={img.label}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-20 object-cover rounded-lg"
-                    />
-                    <div className="mt-1.5 px-1">
-                      <div className="text-xs font-semibold text-stone-900 truncate">
+                    <div className="relative aspect-4/3 rounded-lg overflow-hidden bg-[#FFE5D9]/30">
+                      <img
+                        src={imgSrc}
+                        alt={img.label}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div
+                        className="absolute bottom-1.5 right-1.5 w-3.5 h-3.5 rounded-full border-2 border-white shadow-xs"
+                        style={{ backgroundColor: img.hex }}
+                        title={`Calibrated Hex: ${img.hex}`}
+                      />
+                    </div>
+                    <div className="mt-1.5 px-0.5">
+                      <div className="text-[11px] font-semibold text-stone-900 truncate">
                         {img.label}
                       </div>
-                      <div className="text-[10px] text-stone-500">
-                        {img.tone} · {img.undertone}
+                      <div className="text-[10px] text-stone-500 font-medium flex items-center gap-1 mt-0.5">
+                        <span className="px-1.5 py-0.2 rounded-full bg-[#FFE5D9]/60 text-stone-700">{img.tone}</span>
+                        <span className="px-1.5 py-0.2 rounded-full bg-[#FAD2E1]/50 text-[#A8585D]">{img.undertone}</span>
                       </div>
                     </div>
                   </button>
@@ -455,9 +468,9 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
         )}
 
         {/* Guidance Tips */}
-        <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200/80 space-y-2 text-xs text-stone-600">
+        <div className="p-4 bg-[#FDF9F7] rounded-2xl border border-[#FFE5D9] space-y-2 text-xs text-stone-600">
           <div className="font-semibold text-stone-900 flex items-center gap-1.5">
-            <Check className="w-3.5 h-3.5 text-emerald-600" />
+            <Check className="w-3.5 h-3.5 text-[#A8585D]" />
             <span>Optimal Selfie Guidelines for Accurate Detection:</span>
           </div>
           <ul className="list-disc pl-5 space-y-1 text-stone-600">
@@ -474,16 +487,16 @@ export const AnalyzeSelfiePage: React.FC<AnalyzeSelfiePageProps> = ({
             type="button"
             disabled={!selectedImage || isAnalyzing || isCameraActive}
             onClick={handleStartAnalysis}
-            className="w-full py-4 bg-stone-950 hover:bg-stone-800 disabled:opacity-50 text-white rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
+            className="w-full py-4 bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] hover:opacity-95 disabled:opacity-50 text-white rounded-2xl text-xs font-semibold uppercase tracking-wider transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
           >
             {isAnalyzing ? (
               <>
-                <RefreshCw className="w-4 h-4 animate-spin text-amber-300" />
+                <RefreshCw className="w-4 h-4 animate-spin text-white" />
                 <span>Analyzing your skin...</span>
               </>
             ) : (
               <>
-                <Sparkles className="w-4 h-4 text-amber-300" />
+                <Sparkles className="w-4 h-4 text-white" />
                 <span>Analyze Skin Tone</span>
               </>
             )}

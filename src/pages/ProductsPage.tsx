@@ -64,11 +64,13 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           fetchCategories().catch(() => []),
           fetchBrands().catch(() => []),
         ]);
-        if (cats.length > 0) {
-          setCategoriesList(['All', ...cats.map((c: any) => c.categoryName)]);
+        if (Array.isArray(cats) && cats.length > 0) {
+          const catNames = cats.map((c: any) => c.categoryName || c.category_name);
+          setCategoriesList(['All', ...catNames]);
+          setSelectedCategory((prev: string) => (prev !== 'All' && !catNames.includes(prev) ? 'All' : prev));
         }
-        if (brs.length > 0) {
-          setBrandsList(['All', ...brs.map((b: any) => b.brandName)]);
+        if (Array.isArray(brs) && brs.length > 0) {
+          setBrandsList(['All', ...brs.map((b: any) => b.brandName || b.brand_name)]);
         }
       } catch (err) {
         console.warn('Failed to load filter metadata:', err);
@@ -141,31 +143,31 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       
       {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-stone-200 pb-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#FFE5D9] pb-6">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-md mb-2 border border-amber-200">
-            <Tag className="w-3 h-3 text-amber-600" />
-            <span>MySQL Catalog Query Engine</span>
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#A8585D] bg-[#FAD2E1]/50 px-2.5 py-1 rounded-full mb-2 border border-[#FAD2E1]">
+            <Tag className="w-3 h-3 text-[#E5989B]" />
+            <span>Verified Makeup Collection</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-serif-display font-bold text-stone-950">
             Verified Makeup Catalog
           </h1>
           <p className="text-sm text-stone-600 mt-1">
-            Real-time backend filtering by category, brand, budget, tone, undertone, and verified country availability.
+            Real-time catalog filtering by category, brand, budget, tone, undertone, and verified country availability.
           </p>
         </div>
 
         {/* Sort selector */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-xs text-stone-600">
-            <ArrowUpDown className="w-3.5 h-3.5" />
+            <ArrowUpDown className="w-3.5 h-3.5 text-[#E5989B]" />
             <span>Sort by:</span>
           </div>
 
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
-            className="text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg px-3 py-2 cursor-pointer focus:outline-none focus:ring-1 focus:ring-stone-900"
+            className="text-xs font-medium text-stone-800 bg-white border border-[#FFE5D9] rounded-xl px-3 py-2 cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#E5989B] shadow-2xs hover:border-[#E5989B]"
           >
             <option value="best_match">Best Match</option>
             <option value="lowest_price">Price: Low to High</option>
@@ -175,9 +177,9 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 
           <button
             onClick={() => setMobileFilterOpen(!mobileFilterOpen)}
-            className="lg:hidden flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg"
+            className="lg:hidden flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-stone-800 bg-white border border-[#FFE5D9] rounded-xl shadow-2xs"
           >
-            <Filter className="w-3.5 h-3.5" />
+            <Filter className="w-3.5 h-3.5 text-[#E5989B]" />
             <span>Filters</span>
           </button>
         </div>
@@ -189,16 +191,16 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         <div
           className={`lg:col-span-3 space-y-6 ${
             mobileFilterOpen ? 'block' : 'hidden lg:block'
-          } bg-white lg:bg-transparent p-5 lg:p-0 rounded-2xl lg:rounded-none border lg:border-none border-stone-200`}
+          } bg-white lg:bg-transparent p-5 lg:p-0 rounded-2xl lg:rounded-none border lg:border-none border-[#FFE5D9]`}
         >
-          <div className="flex items-center justify-between pb-3 border-b border-stone-200">
+          <div className="flex items-center justify-between pb-3 border-b border-[#FFE5D9]">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-900 flex items-center gap-2">
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#A8585D]" />
               <span>Filters</span>
             </h3>
             <button
               onClick={handleResetFilters}
-              className="text-xs text-stone-500 hover:text-stone-900 flex items-center gap-1 cursor-pointer"
+              className="text-xs text-stone-500 hover:text-[#A8585D] flex items-center gap-1 cursor-pointer transition-colors"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset</span>
@@ -214,7 +216,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 placeholder="Product name, brand, shade..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full text-xs bg-white border border-stone-300 rounded-lg pl-8 pr-3 py-2 text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-1 focus:ring-stone-900"
+                className="w-full text-xs bg-white border border-[#FFE5D9] rounded-xl pl-8 pr-3 py-2 text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-1 focus:ring-[#E5989B] focus:border-[#E5989B]"
               />
               <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2.5" />
             </div>
@@ -226,7 +228,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             <select
               value={selectedCountry}
               onChange={(e) => setSelectedCountry(e.target.value)}
-              className="w-full text-xs bg-white border border-stone-300 rounded-lg px-3 py-2 text-stone-900 cursor-pointer"
+              className="w-full text-xs bg-white border border-[#FFE5D9] rounded-xl px-3 py-2 text-stone-900 cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#E5989B]"
             >
               {countries.map((c) => (
                 <option key={c} value={c}>{c}</option>
@@ -247,10 +249,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => setAvailabilityFilter(opt.id)}
-                  className={`text-[11px] font-medium py-1.5 px-2 rounded-lg border transition-colors cursor-pointer ${
+                  className={`text-[11px] font-medium py-1.5 px-2 rounded-xl border transition-all cursor-pointer ${
                     availabilityFilter === opt.id
-                      ? 'bg-stone-900 text-white border-stone-900'
-                      : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                      ? 'bg-gradient-to-r from-[#E5989B] to-[#C97A7E] text-white border-transparent shadow-2xs font-semibold'
+                      : 'bg-white text-stone-700 border-[#FFE5D9] hover:bg-[#FFE5D9]/30'
                   }`}
                 >
                   {opt.label}
@@ -265,7 +267,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="w-full text-xs bg-white border border-stone-300 rounded-lg px-3 py-2 text-stone-900 cursor-pointer"
+              className="w-full text-xs bg-white border border-[#FFE5D9] rounded-xl px-3 py-2 text-stone-900 cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#E5989B]"
             >
               {categoriesList.map((c) => (
                 <option key={c} value={c}>{c}</option>
@@ -279,7 +281,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             <select
               value={selectedBrand}
               onChange={(e) => setSelectedBrand(e.target.value)}
-              className="w-full text-xs bg-white border border-stone-300 rounded-lg px-3 py-2 text-stone-900 cursor-pointer"
+              className="w-full text-xs bg-white border border-[#FFE5D9] rounded-xl px-3 py-2 text-stone-900 cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#E5989B]"
             >
               {brandsList.map((b) => (
                 <option key={b} value={b}>{b}</option>
@@ -296,10 +298,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                   key={t}
                   type="button"
                   onClick={() => setSelectedTone(t)}
-                  className={`text-[11px] font-medium py-1.5 px-2 rounded-lg border transition-colors cursor-pointer ${
+                  className={`text-[11px] font-medium py-1.5 px-2 rounded-xl border transition-all cursor-pointer ${
                     selectedTone === t
-                      ? 'bg-stone-900 text-white border-stone-900'
-                      : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                      ? 'bg-gradient-to-r from-[#E5989B] to-[#C97A7E] text-white border-transparent shadow-2xs font-semibold'
+                      : 'bg-white text-stone-700 border-[#FFE5D9] hover:bg-[#FFE5D9]/30'
                   }`}
                 >
                   {t}
@@ -317,10 +319,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                   key={u}
                   type="button"
                   onClick={() => setSelectedUndertone(u)}
-                  className={`text-[11px] font-medium py-1.5 px-2 rounded-lg border transition-colors cursor-pointer ${
+                  className={`text-[11px] font-medium py-1.5 px-2 rounded-xl border transition-all cursor-pointer ${
                     selectedUndertone === u
-                      ? 'bg-stone-900 text-white border-stone-900'
-                      : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                      ? 'bg-gradient-to-r from-[#E5989B] to-[#C97A7E] text-white border-transparent shadow-2xs font-semibold'
+                      : 'bg-white text-stone-700 border-[#FFE5D9] hover:bg-[#FFE5D9]/30'
                   }`}
                 >
                   {u}
@@ -333,7 +335,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           <div className="space-y-2 pt-2">
             <div className="flex items-center justify-between text-xs text-stone-700">
               <span className="font-semibold">Max Price Target</span>
-              <span className="font-mono-nums font-bold text-stone-900">৳{maxPrice.toLocaleString()}</span>
+              <span className="font-mono-nums font-bold text-[#A8585D]">৳{maxPrice.toLocaleString()}</span>
             </div>
             <input
               type="range"
@@ -342,7 +344,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               step="100"
               value={maxPrice}
               onChange={(e) => setMaxPrice(Number(e.target.value))}
-              className="w-full accent-stone-900 cursor-pointer"
+              className="w-full accent-[#E5989B] cursor-pointer"
             />
             <div className="flex justify-between text-[11px] text-stone-400 font-mono-nums">
               <span>৳800</span>
@@ -359,27 +361,27 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               Showing <strong className="text-stone-900 font-semibold font-mono-nums">{catalogProducts.length > 0 ? (page - 1) * PAGE_SIZE + 1 : 0} - {Math.min(page * PAGE_SIZE, catalogProducts.length)}</strong> of <strong className="text-stone-900 font-semibold font-mono-nums">{catalogProducts.length.toLocaleString()}</strong> verified products
             </span>
             {isLoading && (
-              <span className="text-amber-700 flex items-center gap-1">
-                <RefreshCw className="w-3 h-3 animate-spin" />
-                <span>Syncing with MySQL...</span>
+              <span className="text-[#A8585D] flex items-center gap-1 font-medium">
+                <RefreshCw className="w-3 h-3 animate-spin text-[#E5989B]" />
+                <span>Syncing catalog...</span>
               </span>
             )}
           </div>
 
           {isLoading ? (
-            <div className="bg-white rounded-2xl border border-stone-200 p-16 text-center space-y-3">
-              <RefreshCw className="w-8 h-8 animate-spin text-stone-400 mx-auto" />
+            <div className="bg-white rounded-3xl border border-[#FFE5D9] p-16 text-center space-y-3">
+              <RefreshCw className="w-8 h-8 animate-spin text-[#E5989B] mx-auto" />
               <p className="text-sm font-semibold text-stone-800">Fetching filtered products...</p>
             </div>
           ) : catalogProducts.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-3">
+            <div className="bg-white rounded-3xl border border-[#FFE5D9] p-12 text-center space-y-3 shadow-xs">
               <p className="text-base font-semibold text-stone-900">No products match your current filters</p>
               <p className="text-xs text-stone-500 max-w-sm mx-auto">
                 Try widening your price range, choosing another market, or resetting tone/undertone restrictions.
               </p>
               <button
                 onClick={handleResetFilters}
-                className="mt-2 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white bg-stone-900 rounded-lg hover:bg-stone-800 cursor-pointer"
+                className="mt-2 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white bg-gradient-to-r from-[#E5989B] to-[#C97A7E] rounded-xl hover:opacity-95 cursor-pointer shadow-xs"
               >
                 Reset All Filters
               </button>
@@ -402,7 +404,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 
               {/* Pagination Controls */}
               {totalPages > 1 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-stone-200">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-[#FFE5D9]">
                   <div className="text-xs text-stone-500">
                     Page <strong className="text-stone-900">{page}</strong> of <strong className="text-stone-900">{totalPages}</strong>
                   </div>
@@ -414,7 +416,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                         window.scrollTo({ top: 200, behavior: 'smooth' });
                       }}
                       disabled={page === 1}
-                      className="px-3 py-1.5 text-xs font-semibold text-stone-700 bg-white border border-stone-300 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-stone-50 cursor-pointer"
+                      className="px-3.5 py-1.5 text-xs font-semibold text-stone-700 bg-white border border-[#FFE5D9] rounded-xl disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#FFE5D9]/30 cursor-pointer shadow-2xs"
                     >
                       ← Previous
                     </button>
@@ -432,10 +434,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                             setPage(pNum);
                             window.scrollTo({ top: 200, behavior: 'smooth' });
                           }}
-                          className={`w-8 h-8 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
+                          className={`w-8 h-8 rounded-xl text-xs font-mono font-semibold transition-all cursor-pointer ${
                             page === pNum
-                              ? 'bg-stone-900 text-white shadow-xs'
-                              : 'bg-white text-stone-700 hover:bg-stone-100 border border-stone-200'
+                              ? 'bg-gradient-to-r from-[#E5989B] to-[#C97A7E] text-white shadow-xs font-bold'
+                              : 'bg-white text-stone-700 hover:bg-[#FFE5D9]/30 border border-[#FFE5D9]'
                           }`}
                         >
                           {pNum}
@@ -449,7 +451,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                         window.scrollTo({ top: 200, behavior: 'smooth' });
                       }}
                       disabled={page === totalPages}
-                      className="px-3 py-1.5 text-xs font-semibold text-stone-700 bg-white border border-stone-300 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-stone-50 cursor-pointer"
+                      className="px-3.5 py-1.5 text-xs font-semibold text-stone-700 bg-white border border-[#FFE5D9] rounded-xl disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#FFE5D9]/30 cursor-pointer shadow-2xs"
                     >
                       Next →
                     </button>

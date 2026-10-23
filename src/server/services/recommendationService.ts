@@ -108,9 +108,8 @@ export class RecommendationService {
         }
       }
     } else {
-      // Missing tone info: partial neutral score (never full points)
-      toneScore = 15;
-      reasons.push(`shade depth suitability is unverified in catalog`);
+      toneScore = 0;
+      reasons.push(`shade depth suitability is unverified`);
     }
 
     // Undertone scoring (max 25)
@@ -130,7 +129,7 @@ export class RecommendationService {
         undertoneScore = 0;
       }
     } else {
-      undertoneScore = 10;
+      undertoneScore = 0;
     }
 
     // Budget & Availability
@@ -198,7 +197,7 @@ export class RecommendationService {
         }
       }
     } else {
-      toneScore = 16;
+      toneScore = 0;
     }
 
     if (prodUndertone) {
@@ -208,10 +207,10 @@ export class RecommendationService {
       } else if (userUndertone.toLowerCase() === 'neutral' || prodUndertone.toLowerCase() === 'neutral') {
         undertoneScore = 18;
       } else {
-        undertoneScore = 5;
+        undertoneScore = 0;
       }
     } else {
-      undertoneScore = 12;
+      undertoneScore = 0;
     }
 
     const { score: budgetScore, category: budgetCategory } = this.scoreBudget(price, userBudget);
@@ -661,7 +660,7 @@ export class RecommendationService {
         b.country_origin,
         c.category_id,
         c.category_name,
-        COALESCE(pa.is_available, 0) as is_available,
+        CASE WHEN pa.is_available IS TRUE THEN 1 ELSE 0 END as is_available,
         COALESCE(pa.country, ?) as availability_country,
         COALESCE(pa.local_price, p.price) as local_price,
         COALESCE(pa.currency, p.currency) as local_currency,
@@ -670,7 +669,7 @@ export class RecommendationService {
       INNER JOIN brands b ON p.brand_id = b.brand_id
       INNER JOIN categories c ON p.category_id = c.category_id
       LEFT JOIN product_availability pa ON p.product_id = pa.product_id AND pa.country = ?
-      WHERE p.is_active = 1
+      WHERE p.is_active IS NOT FALSE
     `;
 
     const params: any[] = [targetCountry, targetCountry];
@@ -749,6 +748,7 @@ export class RecommendationService {
         // Enforce: unverified shades must never be recommended as verified matches
         const isShadeVerified = shade.is_verified === 1 || shade.is_verified === true;
         let adjustedTotal = res.total;
+        let isExactMatch = false;
 
         if (!isShadeVerified) {
           adjustedTotal = Math.min(adjustedTotal, 55); // Ceiling for unverified matches
@@ -757,14 +757,22 @@ export class RecommendationService {
           res.reason = `Shade "${shade.shade_name}" is unverified in catalog. Compatibility cannot be confirmed.`;
         } else if (
           shade.skin_tone &&
-          shade.skin_tone.toLowerCase() === targetTone.toLowerCase() &&
-          shade.undertone &&
-          (shade.undertone.toLowerCase() === targetUndertone.toLowerCase() || targetUndertone.toLowerCase() === 'neutral')
+          (shade.skin_tone.toLowerCase() === targetTone.toLowerCase() || shade.skin_tone.toLowerCase() === 'universal') &&
+          (!targetUndertone || targetUndertone === 'All' || !shade.undertone ||
+            shade.undertone.toLowerCase() === targetUndertone.toLowerCase() ||
+            targetUndertone.toLowerCase() === 'neutral' ||
+            shade.undertone.toLowerCase() === 'universal' ||
+            shade.undertone.toLowerCase() === 'neutral')
         ) {
           hasVerifiedMatch = true;
+          isExactMatch = true;
+          // Precision bonus for verified exact match on both skinTone & undertone
+          adjustedTotal = Math.min(100, adjustedTotal + 15);
+          res.total = adjustedTotal;
         }
 
-        if (adjustedTotal > bestScore) {
+        // Select this shade if it scores strictly higher, or if it is an exact verified match replacing a non-exact match
+        if (adjustedTotal > bestScore || (isExactMatch && bestShadeItem && !bestShadeItem.is_verified)) {
           bestScore = adjustedTotal;
           bestResult = res;
           bestShadeItem = shade;
@@ -775,12 +783,20 @@ export class RecommendationService {
         bestResult = this.calculateDeterministicScore(r, targetTone, targetUndertone, targetBudget, targetCountry, targetCategory);
       }
 
-      // If category is foundation or concealer and no verified match exists
-      const isComplexion = (r.category_name || '').toLowerCase().includes('foundation') || (r.category_name || '').toLowerCase().includes('concealer');
+      // If category is a complexion product (foundation, concealer, bb cream, cc cream, tinted moisturizer, compact powder)
+      const catLower = (r.category_name || '').toLowerCase();
+      const isComplexion = catLower.includes('foundation') ||
+                           catLower.includes('concealer') ||
+                           catLower.includes('bb cream') ||
+                           catLower.includes('cc cream') ||
+                           catLower.includes('tinted moisturizer') ||
+                           catLower.includes('compact powder');
+
+      // Strict Admin Compatibility Rule:
+      // If product is a complexion formula and has NO admin-verified compatible shade matching the shopper's skin tone and undertone,
+      // exclude it from recommendations.
       if (isComplexion && !hasVerifiedMatch) {
-        bestResult.reason = `No verified match is available for your ${targetTone} depth and ${targetUndertone} undertone in this formulation.`;
-        bestScore = Math.min(bestScore, 58);
-        bestResult.total = bestScore;
+        return null;
       }
 
       const mappedVariants = candidateShades.map((v: any) => ({
@@ -830,7 +846,7 @@ export class RecommendationService {
         hasVariants: mappedVariants.length > 1,
         variantCount: mappedVariants.length,
       } as any;
-    });
+    }).filter(Boolean);
 
     // Deduplicate recommendations by base product name and brand so only 1 card shows per product,
     // with the highest-matching verified shade selected and all shade variants attached
@@ -856,10 +872,12 @@ export class RecommendationService {
             existing.hasVariants = true;
           }
         }
-        // If current item scored higher for the user, update the displayed representation
-        if (item.matchPercentage > existing.matchPercentage) {
-          existing.matchPercentage = item.matchPercentage;
-          existing.matchScore = item.matchScore;
+        // If current item scored higher for the user, or provides a better tone match, update the displayed representation
+        const itemMatchesTone = (item.skinTone || '').toLowerCase() === targetTone.toLowerCase();
+        const existingMatchesTone = (existing.skinTone || '').toLowerCase() === targetTone.toLowerCase();
+        if (item.matchPercentage > existing.matchPercentage || (itemMatchesTone && !existingMatchesTone)) {
+          existing.matchPercentage = Math.max(item.matchPercentage, existing.matchPercentage);
+          existing.matchScore = Math.max(item.matchScore, existing.matchScore);
           existing.scoreBreakdown = item.scoreBreakdown;
           existing.reason = item.reason;
           existing.shade = item.shade;

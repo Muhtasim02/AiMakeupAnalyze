@@ -346,6 +346,34 @@ export class ProductController {
     }
   }
 
+  static async batchDeleteProducts(req: Request, res: Response) {
+    try {
+      const { productIds } = req.body;
+      if (!Array.isArray(productIds) || productIds.length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: 'An array of product IDs is required.',
+        });
+      }
+
+      const cleanIds = productIds.map((id: any) =>
+        typeof id === 'string' ? Number(id.replace('prod_', '')) : Number(id)
+      ).filter((id: number) => !isNaN(id) && id > 0);
+
+      const result = await ProductService.batchDeleteProducts(cleanIds);
+      return res.json({
+        success: true,
+        message: result.message,
+        data: result,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: `Failed to batch delete products: ${err.message}`,
+      });
+    }
+  }
+
   static async updateAvailability(req: Request, res: Response) {
     try {
       const idParam = req.params.id;

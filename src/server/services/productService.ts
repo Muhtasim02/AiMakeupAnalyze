@@ -10,7 +10,7 @@ export interface ProductFilterParams {
   undertone?: string;
   availability?: string | boolean;
   search?: string;
-  sort?: 'best_match' | 'lowest_price' | 'highest_price' | 'highest_match' | 'newest';
+  sort?: 'best_match' | 'lowest_price' | 'highest_price' | 'highest_match' | 'newest' | 'oldest';
 }
 
 export interface VariantInput {
@@ -41,6 +41,7 @@ export interface CreateProductInput {
   skinTone?: string;
   undertone?: string;
   shadeName?: string;
+  shadeHex?: string;
   country?: string;
   isAvailable?: boolean;
   purchaseLink?: string;
@@ -107,8 +108,8 @@ export class ProductService {
         b.website as brand_website,
         c.category_id,
         c.category_name,
-        (SELECT COUNT(*) FROM product_variants pv WHERE pv.product_id = p.product_id AND pv.is_active = 1) as variant_count,
-        COALESCE(pa.is_available, 0) as is_available,
+        (SELECT COUNT(*) FROM product_variants pv WHERE pv.product_id = p.product_id AND pv.is_active IS NOT FALSE) as variant_count,
+        CASE WHEN pa.is_available IS TRUE THEN 1 ELSE 0 END as is_available,
         COALESCE(pa.country, ?) as availability_country,
         COALESCE(pa.local_price, p.price) as local_price,
         COALESCE(pa.currency, p.currency) as local_currency,
@@ -118,7 +119,7 @@ export class ProductService {
       INNER JOIN categories c ON p.category_id = c.category_id
       LEFT JOIN product_availability pa ON p.product_id = pa.product_id 
         ${country && country !== 'All' ? 'AND pa.country = ?' : ''}
-      WHERE p.is_active = 1
+      WHERE p.is_active IS NOT FALSE
     `;
 
     const params: any[] = [country];
@@ -146,18 +147,44 @@ export class ProductService {
       }
     }
 
-    if (skinTone && skinTone !== 'All') {
+    const hasTone = skinTone && skinTone !== 'All';
+    const hasUndertone = undertone && undertone !== 'All';
+
+    if (hasTone && hasUndertone) {
       query += ` AND (
-        p.skin_tone = ? OR 
-        EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = p.product_id AND pv.skin_tone = ?)
+        (p.is_verified IS NOT FALSE AND (LOWER(p.skin_tone) = LOWER(?) OR LOWER(p.skin_tone) = 'universal') AND (LOWER(p.undertone) = LOWER(?) OR LOWER(p.undertone) = 'universal' OR LOWER(p.undertone) = 'neutral')) OR 
+        EXISTS (
+          SELECT 1 FROM product_variants pv 
+          WHERE pv.product_id = p.product_id 
+            AND pv.is_active IS NOT FALSE 
+            AND pv.is_verified IS NOT FALSE 
+            AND (LOWER(pv.skin_tone) = LOWER(?) OR LOWER(pv.skin_tone) = 'universal')
+            AND (LOWER(pv.undertone) = LOWER(?) OR LOWER(pv.undertone) = 'universal' OR LOWER(pv.undertone) = 'neutral')
+        )
+      )`;
+      params.push(skinTone, undertone, skinTone, undertone);
+    } else if (hasTone) {
+      query += ` AND (
+        (p.is_verified IS NOT FALSE AND (LOWER(p.skin_tone) = LOWER(?) OR LOWER(p.skin_tone) = 'universal')) OR 
+        EXISTS (
+          SELECT 1 FROM product_variants pv 
+          WHERE pv.product_id = p.product_id 
+            AND pv.is_active IS NOT FALSE 
+            AND pv.is_verified IS NOT FALSE 
+            AND (LOWER(pv.skin_tone) = LOWER(?) OR LOWER(pv.skin_tone) = 'universal')
+        )
       )`;
       params.push(skinTone, skinTone);
-    }
-
-    if (undertone && undertone !== 'All') {
+    } else if (hasUndertone) {
       query += ` AND (
-        p.undertone = ? OR 
-        EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = p.product_id AND pv.undertone = ?)
+        (p.is_verified IS NOT FALSE AND (LOWER(p.undertone) = LOWER(?) OR LOWER(p.undertone) = 'universal' OR LOWER(p.undertone) = 'neutral')) OR 
+        EXISTS (
+          SELECT 1 FROM product_variants pv 
+          WHERE pv.product_id = p.product_id 
+            AND pv.is_active IS NOT FALSE 
+            AND pv.is_verified IS NOT FALSE 
+            AND (LOWER(pv.undertone) = LOWER(?) OR LOWER(pv.undertone) = 'universal' OR LOWER(pv.undertone) = 'neutral')
+        )
       )`;
       params.push(undertone, undertone);
     }
@@ -195,7 +222,7 @@ export class ProductService {
     }
 
     // Grouping
-    query += ' GROUP BY p.product_id';
+    query += ' GROUP BY p.product_id, b.brand_id, c.category_id, pa.is_available, pa.country, pa.local_price, pa.currency, pa.purchase_link';
 
     // Sorting
     if (sort === 'lowest_price') {
@@ -203,7 +230,9 @@ export class ProductService {
     } else if (sort === 'highest_price') {
       query += ' ORDER BY COALESCE(pa.local_price, p.price) DESC';
     } else if (sort === 'newest') {
-      query += ' ORDER BY p.created_at DESC';
+      query += ' ORDER BY p.created_at DESC, p.product_id DESC';
+    } else if (sort === 'oldest') {
+      query += ' ORDER BY p.created_at ASC, p.product_id ASC';
     } else {
       query += ' ORDER BY p.product_id ASC';
     }
@@ -245,6 +274,8 @@ export class ProductService {
         purchaseLink: r.purchase_link || r.official_url || '#',
         sourceUrl: r.purchase_link || r.official_url || '#',
         verificationStatus: r.verification_status || 'VERIFIED',
+        createdAt: r.created_at,
+        created_at: r.created_at,
       };
     });
 
@@ -257,7 +288,7 @@ export class ProductService {
         const [variantRows]: any = await pool.query(
           `SELECT variant_id, product_id, shade_name, shade_number, color_family, swatch_hex, swatch_image_url, skin_tone, undertone, image_url, purchase_link, is_verified, is_active
            FROM product_variants
-           WHERE is_active = 1
+           WHERE is_active IS NOT FALSE
            ORDER BY variant_id ASC`
         );
         for (const v of variantRows || []) {
@@ -277,8 +308,8 @@ export class ProductService {
             imageUrl: v.image_url,
             purchaseLink: v.purchase_link,
             price: undefined,
-            isVerified: v.is_verified === 1,
-            isActive: v.is_active === 1,
+            isVerified: Boolean(v.is_verified),
+            isActive: Boolean(v.is_active),
           });
         }
       } catch (err: any) {
@@ -341,9 +372,16 @@ export class ProductService {
         const matchingVariant =
           p.variants.find(
             (v: any) =>
-              v.skinTone?.toLowerCase() === skinTone.toLowerCase() &&
+              v.isVerified &&
+              (v.skinTone?.toLowerCase() === skinTone.toLowerCase() || v.skinTone?.toLowerCase() === 'universal') &&
+              (!undertone || undertone === 'All' || v.undertone?.toLowerCase() === undertone.toLowerCase() || v.undertone?.toLowerCase() === 'neutral' || v.undertone?.toLowerCase() === 'universal')
+          ) ||
+          p.variants.find(
+            (v: any) =>
+              (v.skinTone?.toLowerCase() === skinTone.toLowerCase() || v.skinTone?.toLowerCase() === 'universal') &&
               (!undertone || undertone === 'All' || v.undertone?.toLowerCase() === undertone.toLowerCase())
-          ) || p.variants.find((v: any) => v.skinTone?.toLowerCase() === skinTone.toLowerCase());
+          ) ||
+          p.variants.find((v: any) => v.skinTone?.toLowerCase() === skinTone.toLowerCase());
 
         if (matchingVariant) {
           p.shade = matchingVariant.shadeName;
@@ -406,7 +444,7 @@ export class ProductService {
     const [variantRows]: any = await pool.query(
       `SELECT variant_id, product_id, shade_name, shade_number, color_family, swatch_hex, swatch_image_url, skin_tone, undertone, image_url, purchase_link, is_verified, is_active
        FROM product_variants 
-       WHERE product_id = ? AND is_active = 1
+       WHERE product_id = ? AND is_active IS NOT FALSE
        ORDER BY variant_id ASC`,
       [productId]
     );
@@ -419,7 +457,7 @@ export class ProductService {
     );
 
     const countryAvail = availRows.find((a: any) => a.country.toLowerCase() === country.toLowerCase());
-    const isAvailInSelectedCountry = countryAvail ? countryAvail.is_available === 1 : false;
+    const isAvailInSelectedCountry = countryAvail ? Boolean(countryAvail.is_available) : false;
 
     const variants = (variantRows || []).map((v: any) => ({
       variantId: v.variant_id,
@@ -433,8 +471,8 @@ export class ProductService {
       undertone: v.undertone,
       imageUrl: v.image_url || p.image_url,
       purchaseLink: v.purchase_link || countryAvail?.purchase_link || p.official_url,
-      isVerified: v.is_verified === 1,
-      isActive: v.is_active === 1,
+      isVerified: Boolean(v.is_verified),
+      isActive: Boolean(v.is_active),
     }));
 
     return {
@@ -488,7 +526,7 @@ export class ProductService {
        FROM product_variants pv
        JOIN products p ON pv.product_id = p.product_id
        JOIN brands b ON p.brand_id = b.brand_id
-       WHERE pv.product_id = ? AND pv.is_active = 1
+       WHERE pv.product_id = ? AND pv.is_active IS NOT FALSE
        ORDER BY pv.variant_id ASC`,
       [productId]
     );
@@ -507,8 +545,8 @@ export class ProductService {
       undertone: v.undertone,
       imageUrl: v.image_url,
       purchaseLink: v.purchase_link,
-      isVerified: v.is_verified === 1,
-      isActive: v.is_active === 1,
+      isVerified: Boolean(v.is_verified),
+      isActive: Boolean(v.is_active),
     }));
   }
 
@@ -531,7 +569,7 @@ export class ProductService {
 
     const [res]: any = await pool.query(
       `INSERT INTO product_variants (product_id, shade_name, shade_number, color_family, swatch_hex, swatch_image_url, skin_tone, undertone, image_url, purchase_link, is_verified, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         productId,
         shadeName,
@@ -543,11 +581,12 @@ export class ProductService {
         undertone,
         imageUrl,
         purchaseLink,
-        isVerified ? 1 : 0,
+        Boolean(isVerified),
+        true,
       ]
     );
 
-    await pool.query('UPDATE products SET has_variants = 1 WHERE product_id = ?', [productId]);
+    await pool.query('UPDATE products SET has_variants = true WHERE product_id = ?', [productId]);
 
     return {
       variantId: res.insertId,
@@ -582,8 +621,8 @@ export class ProductService {
     if (data.undertone !== undefined) { fields.push('undertone = ?'); values.push(data.undertone); }
     if (data.imageUrl !== undefined) { fields.push('image_url = ?'); values.push(data.imageUrl); }
     if (data.purchaseLink !== undefined) { fields.push('purchase_link = ?'); values.push(data.purchaseLink); }
-    if (data.isVerified !== undefined) { fields.push('is_verified = ?'); values.push(data.isVerified ? 1 : 0); }
-    if (data.isActive !== undefined) { fields.push('is_active = ?'); values.push(data.isActive ? 1 : 0); }
+    if (data.isVerified !== undefined) { fields.push('is_verified = ?'); values.push(Boolean(data.isVerified)); }
+    if (data.isActive !== undefined) { fields.push('is_active = ?'); values.push(Boolean(data.isActive)); }
 
     if (fields.length > 0) {
       values.push(variantId);
@@ -628,8 +667,24 @@ export class ProductService {
 
     const [res]: any = await pool.query(
       `INSERT INTO products (brand_id, category_id, product_name, description, price, currency, image_url, official_url, source_url, skin_tone, undertone, shade_name, has_variants, is_verified, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
-      [brandId, categoryId, name, description, price, currency, imageUrl, finalLink, finalLink, skinTone, undertone, shadeName, computedHasVariants ? 1 : 0]
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        brandId,
+        categoryId,
+        name,
+        description,
+        price,
+        currency,
+        imageUrl,
+        finalLink,
+        finalLink,
+        skinTone,
+        undertone,
+        shadeName,
+        Boolean(computedHasVariants),
+        true,
+        true,
+      ]
     );
 
     const newProductId = res.insertId;
@@ -638,7 +693,7 @@ export class ProductService {
     await pool.query(
       `INSERT INTO product_availability (product_id, country, is_available, purchase_link, local_price, currency)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [newProductId, country, isAvailable ? 1 : 0, finalLink, price, currency]
+      [newProductId, country, Boolean(isAvailable), finalLink, price, currency]
     );
 
     // Save all provided shades as individual linked variant records
@@ -647,7 +702,7 @@ export class ProductService {
         if (!v.shadeName) continue;
         await pool.query(
           `INSERT INTO product_variants (product_id, shade_name, shade_number, color_family, swatch_hex, swatch_image_url, skin_tone, undertone, image_url, purchase_link, is_verified, is_active)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             newProductId,
             v.shadeName,
@@ -659,10 +714,28 @@ export class ProductService {
             v.undertone || null,
             v.imageUrl || imageUrl,
             v.purchaseLink || finalLink,
-            v.isVerified ? 1 : 0,
+            Boolean(v.isVerified),
+            true,
           ]
         );
       }
+    } else {
+      // Ensure at least 1 primary authentic variant row is persisted
+      await pool.query(
+        `INSERT INTO product_variants (product_id, shade_name, swatch_hex, skin_tone, undertone, image_url, purchase_link, is_verified, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          newProductId,
+          shadeName || 'Default Shade',
+          data.shadeHex || '#D4A373',
+          skinTone || 'Medium',
+          undertone || 'Warm',
+          imageUrl,
+          finalLink,
+          true,
+          true,
+        ]
+      );
     }
 
     return this.getProductById(newProductId, country);
@@ -829,6 +902,34 @@ export class ProductService {
     return { success: true, message: `Product #${productId} permanently deleted from catalog.` };
   }
 
+  /**
+   * Batch delete multiple products in one atomic action
+   */
+  static async batchDeleteProducts(productIds: number[]) {
+    if (!productIds || productIds.length === 0) {
+      return { success: true, count: 0, message: 'No product IDs provided.' };
+    }
+
+    let deletedCount = 0;
+    for (const id of productIds) {
+      const numId = Number(id);
+      if (!isNaN(numId) && numId > 0) {
+        try {
+          await this.deleteProduct(numId);
+          deletedCount++;
+        } catch (err: any) {
+          console.warn(`Error deleting product #${numId}:`, err.message);
+        }
+      }
+    }
+
+    return {
+      success: true,
+      count: deletedCount,
+      message: `Successfully deleted ${deletedCount} product${deletedCount === 1 ? '' : 's'} from database.`,
+    };
+  }
+
   static async updateProductAvailability(
     productId: number,
     data: {
@@ -869,5 +970,24 @@ export class ProductService {
 
   static async searchProducts(term: string) {
     return this.getProducts({ search: term });
+  }
+
+  /**
+   * Complete clean purge of all products, variants, availability, favorites, and recommendations.
+   * Completely preserves users, user credentials, brands, categories, orders, and skin analyses.
+   */
+  static async purgeAllProducts(): Promise<{ success: boolean; message: string; deletedProducts: number }> {
+    await pool.query('DELETE FROM favorites');
+    await pool.query('DELETE FROM recommendations');
+    await pool.query('DELETE FROM product_variants');
+    await pool.query('DELETE FROM product_availability');
+    const [result]: any = await pool.query('DELETE FROM products');
+    const count = Number(result?.affectedRows || 0);
+
+    return {
+      success: true,
+      message: `Successfully purged all products from catalog (${count} products removed). Users, brands, and categories preserved.`,
+      deletedProducts: count,
+    };
   }
 }

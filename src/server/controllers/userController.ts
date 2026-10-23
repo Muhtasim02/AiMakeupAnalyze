@@ -23,12 +23,19 @@ export class UserController {
   static async updateProfile(req: AuthRequest, res: Response) {
     try {
       const userId = req.user?.userId || 1;
-      const { name, country, budget } = req.body;
+      const { name, email, country, budget, skinTone, undertone, phoneNumber, address, profilePic, avatarUrl } = req.body;
 
       const updated = await AuthService.updateUserProfile(userId, {
         name,
+        email: email ? String(email).trim() : undefined,
         country,
         budget: budget ? Number(budget) : undefined,
+        skinTone,
+        undertone,
+        phoneNumber,
+        address,
+        profilePic: profilePic || avatarUrl,
+        avatarUrl: avatarUrl || profilePic,
       });
 
       return res.json({

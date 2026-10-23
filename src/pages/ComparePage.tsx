@@ -27,13 +27,13 @@ export const ComparePage: React.FC<ComparePageProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between pb-6 border-b border-stone-200 gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between pb-6 border-b border-[#FFE5D9] gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1">
-            <Scale className="w-3.5 h-3.5 text-stone-700" />
+          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#A8585D] bg-[#FAD2E1]/50 px-2.5 py-1 rounded-full border border-[#FAD2E1] mb-2">
+            <Scale className="w-3.5 h-3.5 text-[#A8585D]" />
             <span>Side-by-Side Formula Analysis</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-serif-display font-bold text-stone-950">
+          <h1 className="text-3xl sm:text-4xl font-serif-display font-bold text-stone-900">
             Compare Makeup Products
           </h1>
           <p className="text-sm text-stone-600 mt-1">
@@ -47,8 +47,8 @@ export const ComparePage: React.FC<ComparePageProps> = ({
       </div>
 
       {compareProducts.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-stone-200 p-16 text-center space-y-4 max-w-lg mx-auto">
-          <div className="w-14 h-14 rounded-full bg-stone-100 text-stone-600 flex items-center justify-center mx-auto">
+        <div className="bg-white rounded-3xl border border-[#FFE5D9] p-16 text-center space-y-4 max-w-lg mx-auto shadow-sm">
+          <div className="w-14 h-14 rounded-full bg-[#FAD2E1]/40 text-[#A8585D] flex items-center justify-center mx-auto border border-[#FFE5D9]">
             <Scale className="w-6 h-6" />
           </div>
           <h3 className="text-lg font-serif-display font-bold text-stone-900">
@@ -59,7 +59,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
           </p>
           <button
             onClick={() => onNavigate('products')}
-            className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white bg-stone-950 hover:bg-stone-800 rounded-xl transition-all cursor-pointer"
+            className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] hover:opacity-95 rounded-xl transition-all shadow-md cursor-pointer"
           >
             <span>Browse Products</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -69,18 +69,18 @@ export const ComparePage: React.FC<ComparePageProps> = ({
         <div className="space-y-6">
           
           {/* Responsive Comparison Table / Grid */}
-          <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+          <div className="bg-white rounded-3xl border border-[#FFE5D9] shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-stone-200 bg-stone-50/80">
-                    <th className="p-4 sm:p-6 text-xs font-semibold uppercase tracking-wider text-stone-500 w-44">
+                  <tr className="border-b border-[#FFE5D9] bg-[#FFE5D9]/25">
+                    <th className="p-4 sm:p-6 text-xs font-semibold uppercase tracking-wider text-[#B5838D] w-44">
                       Specification
                     </th>
                     {compareProducts.map((product) => (
                       <th key={product.id} className="p-4 sm:p-6 min-w-[240px] align-top">
                         <div className="space-y-3">
-                          <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-stone-100 border border-stone-200">
+                          <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#FFE5D9]/20 border border-[#FFE5D9]">
                             <ProductImage
                               src={product.image || product.imageUrl}
                               alt={product.name}
@@ -92,17 +92,17 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                             />
                             <button
                               onClick={() => onRemoveFromCompare(product.id)}
-                              className="absolute top-2 right-2 p-1.5 bg-stone-900/80 hover:bg-stone-900 text-white rounded-full transition-colors cursor-pointer z-10"
+                              className="absolute top-2 right-2 p-1.5 bg-[#241B1D]/80 hover:bg-[#241B1D] text-white rounded-full transition-colors cursor-pointer z-10"
                               title="Remove from comparison"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
                           </div>
                           <div>
-                            <div className="text-xs text-stone-500 uppercase font-medium">{product.brand}</div>
+                            <div className="text-xs text-[#B5838D] uppercase font-semibold tracking-wider">{product.brand}</div>
                             <div
                               onClick={() => onSelectProduct(product.id)}
-                              className="text-sm font-semibold text-stone-900 hover:text-stone-600 cursor-pointer line-clamp-2 mt-0.5"
+                              className="text-sm font-semibold text-stone-900 hover:text-[#A8585D] cursor-pointer line-clamp-2 mt-0.5 transition-colors"
                             >
                               {product.name}
                             </div>
@@ -111,12 +111,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                       </th>
                     ))}
                     {compareProducts.length < 3 && (
-                      <th className="p-4 sm:p-6 min-w-[200px] align-middle text-center bg-stone-50/40 border-l border-dashed border-stone-200">
+                      <th className="p-4 sm:p-6 min-w-[200px] align-middle text-center bg-[#FFE5D9]/15 border-l border-dashed border-[#FFE5D9]">
                         <div className="space-y-3">
-                          <div className="w-12 h-12 rounded-xl border border-dashed border-stone-300 mx-auto flex items-center justify-center text-stone-400">
+                          <div className="w-12 h-12 rounded-2xl border border-dashed border-[#E5989B] mx-auto flex items-center justify-center text-[#B5838D] bg-white">
                             <Plus className="w-5 h-5" />
                           </div>
-                          <div className="text-xs text-stone-500">
+                          <div className="text-xs text-[#B5838D] font-medium">
                             Add 3rd product to compare
                           </div>
                         </div>
@@ -125,26 +125,26 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-stone-100 text-xs">
+                <tbody className="divide-y divide-[#FFE5D9]/60 text-xs">
                   
                   {/* Match Score */}
-                  <tr className="hover:bg-stone-50/50">
-                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-stone-50/40">
+                  <tr className="hover:bg-[#FAD2E1]/15 transition-colors">
+                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-[#FFE5D9]/20">
                       Match Score
                     </td>
                     {compareProducts.map((p) => (
                       <td key={p.id} className="p-4 sm:p-6">
-                        <span className="inline-flex items-center gap-1.5 font-bold font-mono-nums text-sm text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
+                        <span className="inline-flex items-center gap-1.5 font-bold font-mono-nums text-sm text-[#A8585D] bg-[#FAD2E1]/50 px-2.5 py-1 rounded-lg border border-[#FAD2E1]">
                           {p.matchPercentage}% Compatible
                         </span>
                       </td>
                     ))}
-                    {compareProducts.length < 3 && <td className="bg-stone-50/20" />}
+                    {compareProducts.length < 3 && <td className="bg-[#FFE5D9]/10" />}
                   </tr>
 
                   {/* Brand */}
-                  <tr className="hover:bg-stone-50/50">
-                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-stone-50/40">
+                  <tr className="hover:bg-[#FAD2E1]/15 transition-colors">
+                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-[#FFE5D9]/20">
                       Brand
                     </td>
                     {compareProducts.map((p) => (
@@ -152,12 +152,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                         {p.brand}
                       </td>
                     ))}
-                    {compareProducts.length < 3 && <td className="bg-stone-50/20" />}
+                    {compareProducts.length < 3 && <td className="bg-[#FFE5D9]/10" />}
                   </tr>
 
                   {/* Category */}
-                  <tr className="hover:bg-stone-50/50">
-                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-stone-50/40">
+                  <tr className="hover:bg-[#FAD2E1]/15 transition-colors">
+                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-[#FFE5D9]/20">
                       Category
                     </td>
                     {compareProducts.map((p) => (
@@ -165,25 +165,25 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                         {p.category}
                       </td>
                     ))}
-                    {compareProducts.length < 3 && <td className="bg-stone-50/20" />}
+                    {compareProducts.length < 3 && <td className="bg-[#FFE5D9]/10" />}
                   </tr>
 
                   {/* Price */}
-                  <tr className="hover:bg-stone-50/50">
-                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-stone-50/40">
+                  <tr className="hover:bg-[#FAD2E1]/15 transition-colors">
+                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-[#FFE5D9]/20">
                       Price
                     </td>
                     {compareProducts.map((p) => (
-                      <td key={p.id} className="p-4 sm:p-6 font-mono-nums font-bold text-stone-950 text-sm">
+                      <td key={p.id} className="p-4 sm:p-6 font-mono-nums font-bold text-stone-900 text-sm">
                         {p.currency}{p.price.toLocaleString()}
                       </td>
                     ))}
-                    {compareProducts.length < 3 && <td className="bg-stone-50/20" />}
+                    {compareProducts.length < 3 && <td className="bg-[#FFE5D9]/10" />}
                   </tr>
 
                   {/* Shade & Swatch */}
-                  <tr className="hover:bg-stone-50/50">
-                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-stone-50/40">
+                  <tr className="hover:bg-[#FAD2E1]/15 transition-colors">
+                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-[#FFE5D9]/20">
                       Shade
                     </td>
                     {compareProducts.map((p) => (
@@ -198,12 +198,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                         </div>
                       </td>
                     ))}
-                    {compareProducts.length < 3 && <td className="bg-stone-50/20" />}
+                    {compareProducts.length < 3 && <td className="bg-[#FFE5D9]/10" />}
                   </tr>
 
                   {/* Skin Tone */}
-                  <tr className="hover:bg-stone-50/50">
-                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-stone-50/40">
+                  <tr className="hover:bg-[#FAD2E1]/15 transition-colors">
+                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-[#FFE5D9]/20">
                       Skin Tone
                     </td>
                     {compareProducts.map((p) => (
@@ -211,12 +211,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                         {p.skinTone}
                       </td>
                     ))}
-                    {compareProducts.length < 3 && <td className="bg-stone-50/20" />}
+                    {compareProducts.length < 3 && <td className="bg-[#FFE5D9]/10" />}
                   </tr>
 
                   {/* Undertone */}
-                  <tr className="hover:bg-stone-50/50">
-                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-stone-50/40">
+                  <tr className="hover:bg-[#FAD2E1]/15 transition-colors">
+                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-[#FFE5D9]/20">
                       Undertone
                     </td>
                     {compareProducts.map((p) => (
@@ -224,12 +224,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                         {p.undertone}
                       </td>
                     ))}
-                    {compareProducts.length < 3 && <td className="bg-stone-50/20" />}
+                    {compareProducts.length < 3 && <td className="bg-[#FFE5D9]/10" />}
                   </tr>
 
                   {/* Availability */}
-                  <tr className="hover:bg-stone-50/50">
-                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-stone-50/40">
+                  <tr className="hover:bg-[#FAD2E1]/15 transition-colors">
+                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-[#FFE5D9]/20">
                       Availability
                     </td>
                     {compareProducts.map((p) => (
@@ -245,12 +245,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                         </span>
                       </td>
                     ))}
-                    {compareProducts.length < 3 && <td className="bg-stone-50/20" />}
+                    {compareProducts.length < 3 && <td className="bg-[#FFE5D9]/10" />}
                   </tr>
 
                   {/* Coverage & Finish */}
-                  <tr className="hover:bg-stone-50/50">
-                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-stone-50/40">
+                  <tr className="hover:bg-[#FAD2E1]/15 transition-colors">
+                    <td className="p-4 sm:p-6 font-semibold text-stone-900 bg-[#FFE5D9]/20">
                       Coverage / Finish
                     </td>
                     {compareProducts.map((p) => (
@@ -258,23 +258,23 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                         {p.coverage} Coverage · {p.finish} Finish
                       </td>
                     ))}
-                    {compareProducts.length < 3 && <td className="bg-stone-50/20" />}
+                    {compareProducts.length < 3 && <td className="bg-[#FFE5D9]/10" />}
                   </tr>
 
                   {/* Action Row */}
                   <tr>
-                    <td className="p-4 sm:p-6 bg-stone-50/40" />
+                    <td className="p-4 sm:p-6 bg-[#FFE5D9]/20" />
                     {compareProducts.map((p) => (
                       <td key={p.id} className="p-4 sm:p-6">
                         <button
                           onClick={() => onSelectProduct(p.id)}
-                          className="w-full py-2.5 px-4 bg-stone-900 hover:bg-stone-800 text-white rounded-lg text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer text-center"
+                          className="w-full py-2.5 px-4 bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] hover:opacity-95 text-white rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer text-center shadow-xs"
                         >
                           View Full Details
                         </button>
                       </td>
                     ))}
-                    {compareProducts.length < 3 && <td className="bg-stone-50/20" />}
+                    {compareProducts.length < 3 && <td className="bg-[#FFE5D9]/10" />}
                   </tr>
 
                 </tbody>
@@ -284,8 +284,8 @@ export const ComparePage: React.FC<ComparePageProps> = ({
 
           {/* Quick Add Section if fewer than 3 */}
           {compareProducts.length < 3 && availableToAdd.length > 0 && (
-            <div className="bg-stone-100/80 rounded-2xl p-6 border border-stone-200 space-y-4">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-700">
+            <div className="bg-[#FFE5D9]/30 rounded-3xl p-6 border border-[#FFE5D9] space-y-4">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#A8585D]">
                 Quick Add More Products to Comparison
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -293,16 +293,16 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                   <div
                     key={item.id}
                     onClick={() => onAddCompareId(item.id)}
-                    className="p-3 bg-white rounded-xl border border-stone-200 hover:border-stone-400 transition-all cursor-pointer flex items-center justify-between group"
+                    className="p-3 bg-white rounded-2xl border border-[#FFE5D9] hover:border-[#E5989B] hover:shadow-xs transition-all cursor-pointer flex items-center justify-between group"
                   >
                     <div className="flex items-center gap-3 overflow-hidden">
-                      <img src={item.image} alt={item.name} className="w-10 h-10 object-cover rounded-md" />
+                      <img src={item.image} alt={item.name} className="w-10 h-10 object-cover rounded-xl border border-[#FFE5D9]" />
                       <div className="overflow-hidden">
-                        <div className="text-xs font-semibold text-stone-900 truncate">{item.name}</div>
-                        <div className="text-[11px] text-stone-500 font-mono-nums">৳{item.price.toLocaleString()}</div>
+                        <div className="text-xs font-semibold text-stone-900 truncate group-hover:text-[#A8585D] transition-colors">{item.name}</div>
+                        <div className="text-[11px] text-[#B5838D] font-mono-nums">৳{item.price.toLocaleString()}</div>
                       </div>
                     </div>
-                    <Plus className="w-4 h-4 text-stone-400 group-hover:text-stone-900 shrink-0 ml-2" />
+                    <Plus className="w-4 h-4 text-[#B5838D] group-hover:text-[#A8585D] shrink-0 ml-2" />
                   </div>
                 ))}
               </div>

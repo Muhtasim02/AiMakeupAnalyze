@@ -616,6 +616,33 @@ async function upsertProduct(
     };
   }
 
+  const bLower = (product.brands || '').toLowerCase();
+  const isLuxury = bLower.includes('dior') || bLower.includes('charlotte') || bLower.includes('estee') || bLower.includes('nars') || bLower.includes('fenty') || bLower.includes('hud') || bLower.includes('anastasia') || bLower.includes('mac') || bLower.includes('laura');
+  const isBudget = bLower.includes('e.l.f.') || bLower.includes('elf') || bLower.includes('wet n wild') || bLower.includes('essence') || bLower.includes('flormar');
+
+  const basePricesByCategory = {
+    'Foundation': { luxury: 4950, mid: 2200, budget: 1350 },
+    'Concealer': { luxury: 3800, mid: 1850, budget: 1150 },
+    'Setting Powder': { luxury: 4800, mid: 2100, budget: 1250 },
+    'Compact Powder': { luxury: 4600, mid: 2200, budget: 1250 },
+    'BB Cream': { luxury: 3900, mid: 1850, budget: 950 },
+    'CC Cream': { luxury: 4500, mid: 2400, budget: 1350 },
+    'Primer': { luxury: 4200, mid: 1950, budget: 1150 },
+    'Tinted Moisturizer': { luxury: 4200, mid: 2400, budget: 1250 },
+    'Bronzer': { luxury: 4400, mid: 2100, budget: 1100 },
+    'Highlighter': { luxury: 3600, mid: 1950, budget: 1050 },
+    'Blush': { luxury: 3600, mid: 1850, budget: 950 },
+    'Lipstick': { luxury: 3800, mid: 1750, budget: 850 },
+    'Lip Gloss': { luxury: 3200, mid: 1650, budget: 800 },
+    'Mascara': { luxury: 3400, mid: 1650, budget: 950 },
+    'Eyeliner': { luxury: 2900, mid: 1450, budget: 750 },
+    'Eyeshadow': { luxury: 5400, mid: 2400, budget: 1200 },
+    'Body Cream': { luxury: 4200, mid: 2200, budget: 1150 },
+  };
+
+  const tiers = basePricesByCategory[categoryName] || { luxury: 3500, mid: 1850, budget: 950 };
+  const calculatedPrice = (product.price && !isNaN(Number(product.price))) ? Number(product.price) : (isLuxury ? tiers.luxury : (isBudget ? tiers.budget : tiers.mid));
+
   /*
    * New product.
    */
@@ -648,7 +675,7 @@ async function upsertProduct(
         ?,
         ?,
         ?,
-        NULL,
+        ?,
         '৳',
         ?,
         ?,
@@ -666,6 +693,7 @@ async function upsertProduct(
         categoryId,
         productName,
         description,
+        calculatedPrice,
         imageUrl || null,
         skinTone,
         undertone,

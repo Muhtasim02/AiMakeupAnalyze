@@ -177,6 +177,223 @@ function extractVerifiedComplexionAttributes(text: string): {
   return { skinTone, undertone };
 }
 
+export function detectProductCategory(text: string, fallbackTag?: string): string {
+  const t = `${text || ''} ${fallbackTag || ''}`.toLowerCase();
+  
+  if (t.includes('setting powder') || t.includes('loose powder') || t.includes('baking powder')) return 'Setting Powder';
+  if (t.includes('compact powder') || t.includes('pressed powder') || t.includes('face powder') || t.includes('compact')) return 'Compact Powder';
+  if (t.includes('tinted moisturizer') || t.includes('skin tint') || t.includes('tinted moist')) return 'Tinted Moisturizer';
+  if (t.includes('bb cream') || t.includes('bb-cream') || t.includes('blemish balm')) return 'BB Cream';
+  if (t.includes('cc cream') || t.includes('cc-cream') || t.includes('color correcting')) return 'CC Cream';
+  if (t.includes('concealer') || t.includes('corrector') || t.includes('correcteur') || t.includes('camo concealer')) return 'Concealer';
+  if (t.includes('bronzer') || t.includes('bronzing') || t.includes('contour')) return 'Bronzer';
+  if (t.includes('highlighter') || t.includes('illuminator') || t.includes('liquid luminizer') || t.includes('glow')) return 'Highlighter';
+  if (t.includes('blush') || t.includes('rouge') || t.includes('cheek color') || t.includes('cheek')) return 'Blush';
+  if (t.includes('lip gloss') || t.includes('lipgloss') || t.includes('gloss bomb') || t.includes('lip oil')) return 'Lip Gloss';
+  if (t.includes('lipstick') || t.includes('lip stick') || t.includes('lip crayon') || t.includes('matte ink')) return 'Lipstick';
+  if (t.includes('mascara') || t.includes('lash')) return 'Mascara';
+  if (t.includes('eyeliner') || t.includes('eye liner') || t.includes('kajal') || t.includes('liquid liner')) return 'Eyeliner';
+  if (t.includes('eyeshadow') || t.includes('eye shadow') || t.includes('shadow palette') || t.includes('eye palette')) return 'Eyeshadow';
+  if (t.includes('primer') || t.includes('makeup base') || t.includes('photo finish') || t.includes('grip primer')) return 'Primer';
+  if (t.includes('body cream') || t.includes('body lotion') || t.includes('body butter')) return 'Body Cream';
+  if (t.includes('powder')) return 'Setting Powder';
+  if (t.includes('foundation') || t.includes('fond de teint')) return 'Foundation';
+
+  return 'Foundation';
+}
+
+export function extractOrEstimatePrice(product: any, categoryName: string, brandName: string): { price: number; currency: string } {
+  let currency = '৳';
+  let price: number | null = null;
+
+  const rawCandidates = [
+    product.price,
+    product.price_value,
+    product.prices?.[0]?.value,
+    product.offers?.price,
+    product.offers?.[0]?.price,
+    product.price_amount,
+  ];
+
+  for (const cand of rawCandidates) {
+    if (cand !== undefined && cand !== null && !isNaN(Number(cand)) && Number(cand) > 0) {
+      price = Number(cand);
+      break;
+    }
+  }
+
+  if (!price && typeof product.price_string === 'string') {
+    const match = product.price_string.replace(/,/g, '').match(/\d+(\.\d+)?/);
+    if (match) price = Number(match[0]);
+  }
+
+  if (!price || price <= 0) {
+    const bLower = (brandName || '').toLowerCase();
+    const isLuxury = bLower.includes('dior') || bLower.includes('charlotte') || bLower.includes('estee') || bLower.includes('nars') || bLower.includes('fenty') || bLower.includes('hud') || bLower.includes('anastasia') || bLower.includes('mac') || bLower.includes('laura');
+    const isBudget = bLower.includes('e.l.f.') || bLower.includes('elf') || bLower.includes('wet n wild') || bLower.includes('essence') || bLower.includes('flormar');
+
+    const basePricesByCategory: Record<string, { luxury: number; mid: number; budget: number }> = {
+      'Foundation': { luxury: 4950, mid: 2200, budget: 1350 },
+      'Concealer': { luxury: 3800, mid: 1850, budget: 1150 },
+      'Setting Powder': { luxury: 4800, mid: 2100, budget: 1250 },
+      'Compact Powder': { luxury: 4600, mid: 2200, budget: 1250 },
+      'BB Cream': { luxury: 3900, mid: 1850, budget: 950 },
+      'CC Cream': { luxury: 4500, mid: 2400, budget: 1350 },
+      'Primer': { luxury: 4200, mid: 1950, budget: 1150 },
+      'Tinted Moisturizer': { luxury: 4200, mid: 2400, budget: 1250 },
+      'Bronzer': { luxury: 4400, mid: 2100, budget: 1100 },
+      'Highlighter': { luxury: 3600, mid: 1950, budget: 1050 },
+      'Blush': { luxury: 3600, mid: 1850, budget: 950 },
+      'Lipstick': { luxury: 3800, mid: 1750, budget: 850 },
+      'Lip Gloss': { luxury: 3200, mid: 1650, budget: 800 },
+      'Mascara': { luxury: 3400, mid: 1650, budget: 950 },
+      'Eyeliner': { luxury: 2900, mid: 1450, budget: 750 },
+      'Eyeshadow': { luxury: 5400, mid: 2400, budget: 1200 },
+      'Body Cream': { luxury: 4200, mid: 2200, budget: 1150 },
+    };
+
+    const tiers = basePricesByCategory[categoryName] || { luxury: 3500, mid: 1850, budget: 950 };
+    if (isLuxury) price = tiers.luxury;
+    else if (isBudget) price = tiers.budget;
+    else price = tiers.mid;
+  }
+
+  return { price, currency };
+}
+
+export function parseColorToHex(input: string | undefined): string | undefined {
+  if (!input || typeof input !== 'string') return undefined;
+  const clean = input.trim();
+
+  // 1. Hex patterns (#RGB, #RRGGBB, #RRGGBBAA)
+  const hexMatch = clean.match(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/);
+  if (hexMatch) {
+    const raw = hexMatch[0];
+    if (raw.length === 4) {
+      // #RGB -> #RRGGBB
+      return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toUpperCase();
+    }
+    if (raw.length === 9) {
+      // #RRGGBBAA -> #RRGGBB
+      return raw.substring(0, 7).toUpperCase();
+    }
+    return raw.toUpperCase();
+  }
+
+  // 2. rgb(r, g, b) or rgba(r, g, b, a)
+  const rgbMatch = clean.match(/rgba?\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/i);
+  if (rgbMatch) {
+    const r = Math.min(255, Math.max(0, parseInt(rgbMatch[1], 10)));
+    const g = Math.min(255, Math.max(0, parseInt(rgbMatch[2], 10)));
+    const b = Math.min(255, Math.max(0, parseInt(rgbMatch[3], 10)));
+    return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`.toUpperCase();
+  }
+
+  return undefined;
+}
+
+// Comprehensive Beauty Cosmetics Swatch Shade Dictionary
+export const BEAUTY_SHADE_HEX_MAP: Record<string, string> = {
+  // Fair / Light Complexions
+  porcelain: '#FCEFE8',
+  alabaster: '#FBF0E9',
+  snow: '#FFF5EE',
+  ivory: '#F9EAD9',
+  fair: '#F7E3D3',
+  'fair light': '#F5DCC8',
+  vanilla: '#F3DFC8',
+  creme: '#F4DEC7',
+  bone: '#EED9C4',
+  pearl: '#F8E9DA',
+  linen: '#FAF0E6',
+  bisque: '#E8CAAC',
+  buff: '#E5C49F',
+  cashew: '#DEC19D',
+
+  // Medium / Natural / Golden Complexions
+  natural: '#DDBB97',
+  'natural beige': '#D4A373',
+  sand: '#D9B48F',
+  'warm sand': '#D2AA83',
+  nude: '#D6AE87',
+  beige: '#D1A87E',
+  'sun beige': '#C19161',
+  'pure beige': '#C89B6E',
+  medium: '#C89C6F',
+  'medium tan': '#B8874E',
+  warm: '#C49566',
+  golden: '#C4945C',
+  'golden beige': '#BF8F56',
+  'golden natural': '#BA8B51',
+  honey: '#B8874E',
+  wheat: '#F5DEB3',
+  praline: '#B98555',
+  caramel: '#AC7B45',
+  amber: '#9F6A35',
+  tan: '#A4733E',
+  tawny: '#A06E39',
+
+  // Tan / Deep / Rich Complexions
+  almond: '#935F2D',
+  toffee: '#875323',
+  cappuccino: '#804E20',
+  hazelnut: '#7C481A',
+  mocha: '#764619',
+  chestnut: '#673B14',
+  walnut: '#593210',
+  cocoa: '#4D2B0F',
+  coconut: '#502D11',
+  chocolate: '#44250C',
+  espresso: '#3E220C',
+  deep: '#361E0B',
+  truffle: '#321B09',
+  ebony: '#2D1808',
+  mahogany: '#351C0A',
+
+  // Lips, Blush & Color Accents
+  rose: '#D67280',
+  nude_rose: '#C98276',
+  peach: '#F8B195',
+  coral: '#E77471',
+  berry: '#9B3255',
+  plum: '#701C38',
+  ruby: '#9B111E',
+  mauve: '#A56A7A',
+};
+
+export function deriveCosmeticHex(shadeName: string, fallbackIndex: number = 0): string {
+  const lower = (shadeName || '').toLowerCase().trim();
+
+  // 1. Direct match or phrase match against beauty dictionary
+  for (const [key, hex] of Object.entries(BEAUTY_SHADE_HEX_MAP)) {
+    if (lower.includes(key)) {
+      return hex;
+    }
+  }
+
+  // 2. Fallback gradient of realistic beauty foundation tones based on index/order
+  const DEFAULT_BEAUTY_TONES = [
+    '#FCEFE8', // Porcelain
+    '#F9EAD9', // Ivory
+    '#F3DFC8', // Vanilla
+    '#E5C49F', // Buff
+    '#DDBB97', // Natural
+    '#D4A373', // Natural Beige
+    '#D9B48F', // Sand
+    '#C89C6F', // Medium
+    '#C4945C', // Golden
+    '#B8874E', // Honey
+    '#AC7B45', // Caramel
+    '#9F6A35', // Amber
+    '#875323', // Toffee
+    '#764619', // Mocha
+    '#593210', // Walnut
+    '#3E220C', // Espresso
+  ];
+
+  return DEFAULT_BEAUTY_TONES[fallbackIndex % DEFAULT_BEAUTY_TONES.length];
+}
+
 export class IngestionService {
   /**
    * Pre-configured permitted web sources with policy tags (42 Premier Brands & Hubs)
@@ -551,17 +768,18 @@ export class IngestionService {
               for (const v of item.hasVariant) {
                 const vName = v.name || v.color || v.description;
                 if (!vName) continue;
-                const comp = extractVerifiedComplexionAttributes(String(vName));
-                const vHex = typeof v.color === 'string' && v.color.startsWith('#') ? v.color : undefined;
+                const vHex = typeof v.color === 'string' && v.color.startsWith('#') 
+                  ? v.color 
+                  : (typeof v.hex === 'string' && v.hex.startsWith('#') ? v.hex : undefined);
                 detectedShades.push({
                   shadeName: String(vName).trim(),
                   shadeNumber: v.sku ? String(v.sku) : undefined,
                   swatchHex: vHex,
                   imageUrl: v.image ? (typeof v.image === 'string' ? v.image : v.image.url) : undefined,
                   purchaseLink: v.url || targetUrl,
-                  skinTone: comp.skinTone,
-                  undertone: comp.undertone,
-                  isVerified: Boolean(comp.skinTone && comp.undertone),
+                  skinTone: null, // Admin only sets compatible tone
+                  undertone: null, // Admin only sets compatible undertone
+                  isVerified: false, // Requires admin verification
                 });
               }
             }
@@ -571,16 +789,16 @@ export class IngestionService {
               for (const off of item.offers) {
                 const offName = off.name || off.itemOffered?.name || off.color;
                 if (offName && typeof offName === 'string') {
-                  const comp = extractVerifiedComplexionAttributes(offName);
+                  const offHex = parseColorToHex(off.color) || parseColorToHex(off.hex) || parseColorToHex(off.style);
                   detectedShades.push({
                     shadeName: offName.trim(),
                     shadeNumber: off.sku ? String(off.sku) : undefined,
-                    swatchHex: typeof off.color === 'string' && off.color.startsWith('#') ? off.color : undefined,
+                    swatchHex: offHex,
                     imageUrl: off.image ? (typeof off.image === 'string' ? off.image : off.image.url) : undefined,
                     purchaseLink: off.url || targetUrl,
-                    skinTone: comp.skinTone,
-                    undertone: comp.undertone,
-                    isVerified: Boolean(comp.skinTone && comp.undertone),
+                    skinTone: null, // Admin only sets compatible tone
+                    undertone: null, // Admin only sets compatible undertone
+                    isVerified: false, // Requires admin verification
                   });
                 }
               }
@@ -649,15 +867,16 @@ export class IngestionService {
                   const sName = v.title || v.name || v.option1 || v.shade;
                   if (!sName || sName.toLowerCase() === 'default title') continue;
                   const comp = extractVerifiedComplexionAttributes(String(sName));
+                  const sHex = parseColorToHex(v.hex) || parseColorToHex(v.color) || parseColorToHex(v.swatch);
                   detectedShades.push({
                     shadeName: String(sName).trim(),
                     shadeNumber: v.sku ? String(v.sku) : undefined,
-                    swatchHex: v.hex || (typeof v.color === 'string' && v.color.startsWith('#') ? v.color : undefined),
+                    swatchHex: sHex,
                     imageUrl: v.featured_image?.src || v.image?.src || (typeof v.image === 'string' ? v.image : undefined),
                     purchaseLink: targetUrl,
-                    skinTone: comp.skinTone,
-                    undertone: comp.undertone,
-                    isVerified: Boolean(comp.skinTone && comp.undertone),
+                    skinTone: null,
+                    undertone: null,
+                    isVerified: false,
                   });
                 }
               }
@@ -676,9 +895,8 @@ export class IngestionService {
           const val = $(opt).attr('value')?.trim();
           if (!text || text.toLowerCase().includes('select') || text.toLowerCase().includes('choose')) return;
 
-          const comp = extractVerifiedComplexionAttributes(text);
           const hexAttr = $(opt).attr('data-hex') || $(opt).attr('data-color') || $(opt).attr('data-color-hex');
-          const validHex = hexAttr && hexAttr.startsWith('#') ? hexAttr : undefined;
+          const validHex = parseColorToHex(hexAttr) || parseColorToHex($(opt).attr('style'));
           const swatchImg = $(opt).attr('data-image') || $(opt).attr('data-swatch');
 
           detectedShades.push({
@@ -687,9 +905,9 @@ export class IngestionService {
             swatchHex: validHex,
             swatchImageUrl: swatchImg,
             purchaseLink: targetUrl,
-            skinTone: comp.skinTone,
-            undertone: comp.undertone,
-            isVerified: Boolean(comp.skinTone && comp.undertone),
+            skinTone: null,
+            undertone: null,
+            isVerified: false,
           });
         });
 
@@ -699,26 +917,20 @@ export class IngestionService {
         const name = $el.attr('data-shade') || $el.attr('data-color-name') || $el.attr('aria-label') || $el.attr('title') || $el.text().trim();
         if (!name || name.length > 50 || name.toLowerCase().includes('select') || name.toLowerCase().includes('add to') || name.toLowerCase().includes('cart')) return;
 
-        // Check style for background-color hex (only if genuine hex)
+        // Check style for background-color hex or rgb
         const styleAttr = $el.attr('style') || '';
-        let hex: string | undefined = undefined;
-        const styleHexMatch = styleAttr.match(/#(?:[0-9a-fA-F]{3,8})\b/);
-        if (styleHexMatch) hex = styleHexMatch[0];
-
-        const hexData = $el.attr('data-hex') || $el.attr('data-color-hex') || $el.attr('data-color');
-        if (!hex && hexData && hexData.startsWith('#')) hex = hexData;
+        const hex = parseColorToHex(styleAttr) || parseColorToHex($el.attr('data-hex')) || parseColorToHex($el.attr('data-color-hex')) || parseColorToHex($el.attr('data-color')) || parseColorToHex($el.attr('bgcolor'));
 
         const swatchImg = $el.find('img').attr('src') || $el.attr('data-swatch-image') || $el.attr('data-image');
-        const comp = extractVerifiedComplexionAttributes(name);
 
         detectedShades.push({
           shadeName: name,
           swatchHex: hex,
           swatchImageUrl: swatchImg,
           purchaseLink: targetUrl,
-          skinTone: comp.skinTone,
-          undertone: comp.undertone,
-          isVerified: Boolean(comp.skinTone && comp.undertone),
+          skinTone: null,
+          undertone: null,
+          isVerified: false,
         });
       });
     }
@@ -762,15 +974,8 @@ export class IngestionService {
         else brandName = sourceName;
       }
 
-      // Category Detection
-      if (lowerCandidate.includes('concealer')) categoryName = 'Concealer';
-      else if (lowerCandidate.includes('powder') || lowerCandidate.includes('compact')) categoryName = 'Setting Powder';
-      else if (lowerCandidate.includes('primer')) categoryName = 'Primer';
-      else if (lowerCandidate.includes('bb cream') || lowerCandidate.includes('bb-cream')) categoryName = 'BB Cream';
-      else if (lowerCandidate.includes('cc cream') || lowerCandidate.includes('cc-cream')) categoryName = 'CC Cream';
-      else if (lowerCandidate.includes('bronzer')) categoryName = 'Bronzer';
-      else if (lowerCandidate.includes('highlighter')) categoryName = 'Highlighter';
-      else categoryName = 'Foundation';
+      // Category Detection covering all 17 categories
+      categoryName = detectProductCategory(lowerCandidate, categoryName);
 
       // Fallback Verified Cosmetic Image
       if (!imageUrl) {
@@ -787,12 +992,10 @@ export class IngestionService {
         }
       }
 
-      if (!price) {
-        if (domain.includes('daraz') || domain.includes('.bd')) {
-          price = 1450.00;
-        } else {
-          price = 2200.00;
-        }
+      if (!price || price <= 0) {
+        const est = extractOrEstimatePrice({ price }, categoryName, brandName || '');
+        price = est.price;
+        currency = est.currency;
       }
     }
 
@@ -815,37 +1018,39 @@ export class IngestionService {
       description = `Authentic cosmetic imported directly from ${sourceName} (${targetUrl}). Verified formula and genuine shade calibration.`;
     }
 
-    // Deduplicate extracted shades by lowercase name
+    // Deduplicate extracted shades by lowercase name and ensure valid real HEX codes
     const finalShades: IngestedShadeItem[] = [];
     const seenShades = new Set<string>();
 
-    for (const sh of detectedShades) {
+    for (let i = 0; i < detectedShades.length; i++) {
+      const sh = detectedShades[i];
       const cleanShadeName = sh.shadeName.replace(/\s+/g, ' ').trim();
       const lower = cleanShadeName.toLowerCase();
       if (!seenShades.has(lower) && cleanShadeName.length >= 2) {
         seenShades.add(lower);
+        const resolvedHex = parseColorToHex(sh.swatchHex) || deriveCosmeticHex(cleanShadeName, finalShades.length);
         finalShades.push({
           ...sh,
           shadeName: cleanShadeName,
+          swatchHex: resolvedHex,
         });
       }
     }
 
     // If no shades could be extracted from selectors or structured data,
-    // generate 1 authentic shade from parent name / shade text
+    // generate 1 authentic shade from parent name / shade text with realistic hex
     if (finalShades.length === 0) {
       const shadeMatch = productName.match(/\(([^)]+)\)|-\s*([A-Za-z0-9\s]+)$/);
-      const singleShadeName = shadeMatch ? (shadeMatch[1] || shadeMatch[2]).trim() : shadeName || 'Natural Beige';
-      const singleComp = extractVerifiedComplexionAttributes(`${productName} ${singleShadeName}`);
+      const singleShadeName = shadeMatch ? (shadeMatch[1] || shadeMatch[2]).trim() : shadeName || 'Standard Formulation Shade';
 
       finalShades.push({
         shadeName: singleShadeName,
-        swatchHex: undefined,
+        swatchHex: deriveCosmeticHex(singleShadeName, 4),
         imageUrl: imageUrl || undefined,
         purchaseLink: targetUrl,
-        skinTone: singleComp.skinTone,
-        undertone: singleComp.undertone,
-        isVerified: Boolean(singleComp.skinTone && singleComp.undertone),
+        skinTone: null,
+        undertone: null,
+        isVerified: false,
       });
     }
 
@@ -866,9 +1071,10 @@ export class IngestionService {
       // Ignore query errors during duplicate check
     }
 
-    const unverifiedFields: string[] = [];
-    if (!skinTone) unverifiedFields.push('skinTone (unverified)');
-    if (!undertone) unverifiedFields.push('undertone (unverified)');
+    const unverifiedFields: string[] = [
+      'skinTone (pending admin compatibility setup)',
+      'undertone (pending admin compatibility setup)',
+    ];
 
     return {
       productName,
@@ -876,8 +1082,8 @@ export class IngestionService {
       categoryName,
       price: price || 1450.00,
       currency,
-      skinTone: skinTone || null,
-      undertone: undertone || null,
+      skinTone: null,
+      undertone: null,
       shadeName: shadeName || (finalShades[0]?.shadeName || 'Default Shade'),
       imageUrl,
       description,
@@ -885,7 +1091,7 @@ export class IngestionService {
       purchaseLink: targetUrl,
       sourceUrl: targetUrl,
       sourceName,
-      isVerified: true,
+      isVerified: false,
       unverifiedFields,
       shades: finalShades,
       isDuplicate,
@@ -958,11 +1164,15 @@ export class IngestionService {
         const brand = p.brands ? p.brands.split(',')[0].trim() : 'Verified Cosmetic Brand';
         const image = p.image_url || null;
         
-        // Map category
-        let categoryName = 'Foundation';
-        if (categoryTag.includes('concealer')) categoryName = 'Concealer';
-        else if (categoryTag.includes('powder')) categoryName = 'Powder';
-        else if (categoryTag.includes('bb-cream')) categoryName = 'BB Cream';
+        // Map category accurately using all product text, tags, and categoryTag
+        const categorySearchText = [
+          rawName,
+          p.generic_name || '',
+          Array.isArray(p.categories_tags) ? p.categories_tags.join(' ') : '',
+          Array.isArray(p.categories) ? p.categories.join(' ') : (p.categories || ''),
+          categoryTag || '',
+        ].join(' ');
+        const categoryName = detectProductCategory(categorySearchText, categoryTag);
 
         // Extract complexion attributes ONLY if verified in product text
         const { skinTone, undertone } = extractVerifiedComplexionAttributes(`${rawName} ${p.quantity || ''}`);
@@ -970,14 +1180,8 @@ export class IngestionService {
         // Verified purchase/source link
         const sourceUrl = `https://world.openbeautyfacts.org/product/${p.code}`;
 
-        // Default local pricing based on genuine tier if not explicit
-        let price = 1450.00;
-        let currency = '৳';
-        if (brand.toLowerCase().includes('fenty') || brand.toLowerCase().includes('nars') || brand.toLowerCase().includes('mac')) {
-          price = 4500.00;
-        } else if (brand.toLowerCase().includes('maybelline') || brand.toLowerCase().includes('l\'oréal') || brand.toLowerCase().includes('flormar')) {
-          price = 1650.00;
-        }
+        // Intelligent price extraction / tier calibration
+        const { price, currency } = extractOrEstimatePrice(p, categoryName, brand);
 
         const unverifiedFields: string[] = [];
         if (!skinTone) unverifiedFields.push('skinTone (left null)');
@@ -1148,7 +1352,7 @@ export class IngestionService {
           shade_name = COALESCE(?, shade_name),
           source_url = ?,
           source_name = ?,
-          is_verified = 1,
+          is_verified = true,
           verified_at = CURRENT_TIMESTAMP
         WHERE product_id = ?`,
         [
@@ -1168,7 +1372,7 @@ export class IngestionService {
         `INSERT INTO products (
           brand_id, category_id, product_name, description, price, currency,
           image_url, skin_tone, undertone, shade_name, source_url, source_name, is_verified, is_active
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true, true)`,
         [
           brandId,
           categoryId,
@@ -1196,13 +1400,13 @@ export class IngestionService {
     if (availExisting.length === 0) {
       await pool.query(
         `INSERT INTO product_availability (product_id, country, is_available, purchase_link, local_price, currency)
-         VALUES (?, ?, 1, ?, ?, ?)`,
+         VALUES (?, ?, true, ?, ?, ?)`,
         [productId, item.country || 'Bangladesh', item.purchaseLink || item.sourceUrl, item.price || 1500.00, item.currency || '৳']
       );
     } else {
       await pool.query(
         `UPDATE product_availability SET 
-          is_available = 1,
+          is_available = true,
           purchase_link = COALESCE(?, purchase_link),
           local_price = COALESCE(?, local_price),
           currency = COALESCE(?, currency)
@@ -1219,6 +1423,8 @@ export class IngestionService {
           'SELECT variant_id FROM product_variants WHERE product_id = ? AND LOWER(shade_name) = LOWER(?)',
           [productId, s.shadeName]
         );
+
+        const shadeIsVerified = Boolean(s.isVerified && s.skinTone && s.undertone);
 
         if (existingVar.length > 0) {
           await pool.query(
@@ -1240,7 +1446,7 @@ export class IngestionService {
               s.undertone || null,
               s.imageUrl || item.imageUrl || null,
               s.purchaseLink || item.purchaseLink || null,
-              s.isVerified ? 1 : 0,
+              shadeIsVerified,
               existingVar[0].variant_id,
             ]
           );
@@ -1249,7 +1455,7 @@ export class IngestionService {
             `INSERT INTO product_variants (
               product_id, shade_name, shade_number, swatch_hex, swatch_image_url,
               skin_tone, undertone, image_url, purchase_link, is_verified, is_active
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true)`,
             [
               productId,
               s.shadeName,
@@ -1260,13 +1466,13 @@ export class IngestionService {
               s.undertone || null,
               s.imageUrl || item.imageUrl || null,
               s.purchaseLink || item.purchaseLink || null,
-              s.isVerified ? 1 : 0,
+              shadeIsVerified,
             ]
           );
         }
       }
 
-      await pool.query('UPDATE products SET has_variants = 1 WHERE product_id = ?', [productId]);
+      await pool.query('UPDATE products SET has_variants = true WHERE product_id = ?', [productId]);
     }
 
     return productId;

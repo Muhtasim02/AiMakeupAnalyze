@@ -2,8 +2,26 @@ import { Router, Response } from 'express';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
 import { pool } from '../config/db';
 import { IngestionService, IngestedProductItem } from '../services/ingestionService';
+import { ProductService } from '../services/productService';
 
 const router = Router();
+
+/**
+ * POST /api/admin/purge-products
+ * Purges all products and variants from the catalog while preserving users, brands, and categories.
+ */
+router.post('/purge-products', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const result = await ProductService.purgeAllProducts();
+    return res.json(result);
+  } catch (err: any) {
+    console.error('Purge Products Error:', err);
+    return res.status(500).json({
+      success: false,
+      error: `Failed to purge products: ${err.message}`,
+    });
+  }
+});
 
 /**
  * GET /api/admin/stats
@@ -50,16 +68,23 @@ router.post('/import-url', requireAuth, requireAdmin, async (req: AuthRequest, r
   }
 
   try {
-    // 1. Fetch info from the URL
-    const extractedItem = await IngestionService.previewFromUrl(url);
+    let finalItem: IngestedProductItem;
 
-    // Merge any user overrides
-    const finalItem: IngestedProductItem = {
-      ...extractedItem,
-      ...(customData || {}),
-      purchaseLink: url,
-      sourceUrl: url,
-    };
+    if (autoSave && customData) {
+      finalItem = {
+        ...customData,
+        purchaseLink: customData.purchaseLink || url,
+        sourceUrl: customData.sourceUrl || url,
+      };
+    } else {
+      const extractedItem = await IngestionService.previewFromUrl(url);
+      finalItem = {
+        ...extractedItem,
+        ...(customData || {}),
+        purchaseLink: url,
+        sourceUrl: url,
+      };
+    }
 
     let productId: number | null = null;
     if (autoSave) {
@@ -121,7 +146,7 @@ router.post('/save-imported-product', requireAuth, requireAdmin, async (req: Aut
 router.get('/users-overview', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const [userRows]: any = await pool.query(`
-      SELECT user_id, name, email, role, country, budget,
+      SELECT user_id, name, email, role, country, budget, skin_tone, undertone,
              COALESCE(last_login_at, created_at) as last_login_at,
              created_at
       FROM users
@@ -135,6 +160,8 @@ router.get('/users-overview', requireAuth, requireAdmin, async (req: AuthRequest
       role: u.role,
       country: u.country,
       budget: u.budget,
+      skinTone: u.skin_tone,
+      undertone: u.undertone,
       lastLoginAt: u.last_login_at,
       createdAt: u.created_at,
       status: 'Active',
