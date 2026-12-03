@@ -29,6 +29,7 @@ async function startAppServer() {
   const { fileURLToPath } = await import('node:url');
 
   const { default: apiRouter } = await import('./src/server/routes/index.ts');
+  const { AuthController } = await import('./src/server/controllers/authController.ts');
   const { errorHandler } = await import('./src/server/middleware/auth.ts');
   const { checkDatabaseConnection } = await import('./src/server/config/db.ts');
 
@@ -44,19 +45,50 @@ async function startAppServer() {
   app.use(express.json({ limit: '20mb' }));
   app.use(express.urlencoded({ limit: '20mb', extended: true }));
 
+  // Google OAuth Popup Callback (must be mounted before Vite SPA middleware)
+  app.get(['/auth/google/callback', '/auth/google/callback/'], AuthController.handleGoogleCallback);
+
   // Mount API Router
   app.use('/api', apiRouter);
 
   // Global Error Handler
   app.use(errorHandler);
 
+  // Static asset routes for direct reliable image delivery
+  app.use('/images', express.static(path.resolve(__dirname, 'public/images')));
+  app.use('/src/assets/images', (req, res, next) => {
+    if ('import' in req.query || 'url' in req.query) return next();
+    return express.static(path.resolve(__dirname, 'src/assets/images'))(req, res, next);
+  });
+  app.use('/public/images', express.static(path.resolve(__dirname, 'public/images')));
+
   // Vite Integration (Dev mode) or Static Dist (Production mode)
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+      },
       appType: 'spa',
     });
+
+    // Prevent Vite 8 @vite/client from opening failing HMR WebSockets behind Cloud Run / iframe proxies
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) return next();
+        const patched = result.code.replace(
+          'transport.connect(createHMRHandler(handleMessage));',
+          '/* HMR WebSocket disabled in iframe/Cloud Run preview */'
+        );
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        return res.send(patched);
+      } catch {
+        return next();
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');

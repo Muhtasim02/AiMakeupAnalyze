@@ -29,7 +29,10 @@ export const ProductImage: React.FC<ProductImageProps> = ({
     setHasError(false);
   }, [src]);
 
-  const cleanSrc = src ? src.trim() : '';
+  let cleanSrc = src ? src.trim() : '';
+  if (cleanSrc.startsWith('//')) {
+    cleanSrc = 'https:' + cleanSrc;
+  }
   const isAvailable = cleanSrc.length > 0 && !hasError;
 
   return (

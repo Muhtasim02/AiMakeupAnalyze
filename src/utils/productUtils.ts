@@ -1,97 +1,63 @@
 import { Product, ProductVariant } from '../types';
+import { SKIN_TONE_HEX_PALETTE, hexToLab } from './skinColorPalette';
 
 /**
  * Deterministic, calibrated cosmetic swatch colors for skin tone & undertone spectrum
+ * Calibrated against standard dermatological CIELAB L* bands (Very Fair 80-100 down to Deep <48)
  */
 const SWATCH_PALETTE: Record<string, Record<string, string>> = {
   'Very Fair': {
-    Cool: '#F8DFD7',
-    Neutral: '#F7E2D6',
-    Warm: '#FBE4CD',
-    Olive: '#EED9C4',
-    Universal: '#F7E2D6',
+    ...SKIN_TONE_HEX_PALETTE['Very Fair'],
+    Universal: SKIN_TONE_HEX_PALETTE['Very Fair'].Neutral,
   },
-  'Fair': {
-    Cool: '#F4D2C1',
-    Neutral: '#F2D3BF',
-    Warm: '#F5D7B4',
-    Olive: '#E8CEB0',
-    Universal: '#F2D3BF',
+  Fair: {
+    ...SKIN_TONE_HEX_PALETTE['Fair'],
+    Universal: SKIN_TONE_HEX_PALETTE['Fair'].Neutral,
   },
-  'Light': {
-    Cool: '#E9BEA8',
-    Neutral: '#E6BF9D',
-    Warm: '#E8C296',
-    Olive: '#DDBB90',
-    Universal: '#E6BF9D',
+  Light: {
+    ...SKIN_TONE_HEX_PALETTE['Light'],
+    Universal: SKIN_TONE_HEX_PALETTE['Light'].Neutral,
   },
-  'Light-Medium': {
-    Cool: '#DEB093',
-    Neutral: '#DCAD87',
-    Warm: '#DDB17E',
-    Olive: '#D0AA7B',
-    Universal: '#DCAD87',
+  Medium: {
+    ...SKIN_TONE_HEX_PALETTE['Medium'],
+    Universal: SKIN_TONE_HEX_PALETTE['Medium'].Neutral,
   },
-  'Medium': {
-    Cool: '#D09B74',
-    Neutral: '#CD976D',
-    Warm: '#CE9560',
-    Olive: '#C3935F',
-    Universal: '#CD976D',
+  Tan: {
+    ...SKIN_TONE_HEX_PALETTE['Tan'],
+    Universal: SKIN_TONE_HEX_PALETTE['Tan'].Neutral,
   },
-  'Medium-Tan': {
-    Cool: '#BB8359',
-    Neutral: '#B87F52',
-    Warm: '#B77C47',
-    Olive: '#AD7948',
-    Universal: '#B87F52',
-  },
-  'Tan': {
-    Cool: '#A36B42',
-    Neutral: '#A0663B',
-    Warm: '#A26634',
-    Olive: '#976237',
-    Universal: '#A0663B',
-  },
-  'Deep': {
-    Cool: '#754427',
-    Neutral: '#723F1F',
-    Warm: '#724119',
-    Olive: '#6A3D1E',
-    Universal: '#723F1F',
-  },
-  'Very Deep': {
-    Cool: '#4A2715',
-    Neutral: '#47230F',
-    Warm: '#46230B',
-    Olive: '#40200E',
-    Universal: '#47230F',
+  Deep: {
+    ...SKIN_TONE_HEX_PALETTE['Deep'],
+    Universal: SKIN_TONE_HEX_PALETTE['Deep'].Neutral,
   },
 };
 
-/**
- * Returns an authentic cosmetic hex color for a given skin tone & undertone
- */
-export function getSwatchHex(tone?: string | null, undertone?: string | null, shadeName?: string | null): string {
-  const normTone = (tone || 'Medium').trim();
-  const normUndertone = (undertone || 'Warm').trim();
+function normalizeToSixTones(tone?: string | null): string {
+  const t = (tone || 'Medium').trim().toLowerCase();
+  if (t.includes('very fair')) return 'Very Fair';
+  if (t.includes('fair')) return 'Fair';
+  if (t.includes('light')) return 'Light';
+  if (t.includes('tan')) return 'Tan';
+  if (t.includes('deep')) return 'Deep';
+  return 'Medium';
+}
 
-  // Check known tone in palette
-  if (SWATCH_PALETTE[normTone]) {
-    const toneMap = SWATCH_PALETTE[normTone];
+/**
+ * Returns an authentic cosmetic hex color for the 6 official skin tones & 4 undertones
+ */
+export function getSwatchHex(tone?: string | null, undertone?: string | null, _shadeName?: string | null): string {
+  const normTone = normalizeToSixTones(tone);
+  const normUndertone = (undertone || 'Neutral').trim();
+
+  const toneMap = SWATCH_PALETTE[normTone];
+  if (toneMap) {
     if (toneMap[normUndertone]) return toneMap[normUndertone];
     if (toneMap['Neutral']) return toneMap['Neutral'];
     if (toneMap['Warm']) return toneMap['Warm'];
+    if (toneMap['Universal']) return toneMap['Universal'];
   }
 
-  // Fallback tone match
-  for (const [t, map] of Object.entries(SWATCH_PALETTE)) {
-    if (normTone.toLowerCase().includes(t.toLowerCase())) {
-      return map[normUndertone] || map['Neutral'] || map['Warm'];
-    }
-  }
-
-  return '#CD9B74';
+  return '#B98C6B';
 }
 
 /**
@@ -116,6 +82,44 @@ export function extractShadeFromTitle(title: string): string | null {
     return match[1].trim();
   }
   return null;
+}
+
+export function parseToneTokens(val?: string | null): string[] {
+  if (!val) return [];
+  return val
+    .toLowerCase()
+    .split(/[,/|;&+]|\band\b/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function isSkinToneMatch(variantTone?: string | null, targetTone?: string | null): boolean {
+  if (!targetTone || targetTone === 'All' || targetTone === 'Unknown') return true;
+  if (!variantTone) return false;
+  const tokens = parseToneTokens(variantTone);
+  const tLower = targetTone.toLowerCase().trim();
+  if (tokens.includes('universal') || tokens.includes('all') || tokens.includes(tLower)) return true;
+  return false;
+}
+
+export function isUndertoneMatch(variantUndertone?: string | null, targetUndertone?: string | null): boolean {
+  if (!targetUndertone || targetUndertone === 'All' || targetUndertone === 'Unknown') return true;
+  if (!variantUndertone) return true;
+  const tokens = parseToneTokens(variantUndertone);
+  const tLower = targetUndertone.toLowerCase().trim();
+  if (
+    tokens.includes('universal') ||
+    tokens.includes('all') ||
+    tLower === 'neutral' ||
+    tokens.includes('neutral') ||
+    tokens.includes(tLower)
+  ) {
+    return true;
+  }
+  if ((tLower === 'warm' && tokens.includes('olive')) || (tLower === 'olive' && tokens.includes('warm'))) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -203,60 +207,39 @@ export function deduplicateAndGroupProducts(
     const sortedVariants = [...variants].sort((a, b) => a.shadeName.localeCompare(b.shadeName));
 
     // Choose default active variant:
-    // Priority 1: When preferredTone (and optional preferredUndertone) is specified (e.g. after skin analysis),
-    // find the authentic shade variant matching the customer's analyzed profile!
+    // Priority 1: If baseProduct has an explicitly recommended target shade from recommendation engine,
+    // and that shade exists in variants, use it!
     let defaultVariant: ProductVariant | undefined;
+    const designatedShade = baseProduct.shade || baseProduct.shadeName;
+    if (designatedShade) {
+      defaultVariant = sortedVariants.find(
+        (v) => v.shadeName.toLowerCase() === designatedShade.toLowerCase()
+      );
+    }
 
-    if (preferredTone && preferredTone !== 'All' && preferredTone !== 'Unknown') {
+    // Priority 2: When preferredTone (and optional preferredUndertone) is specified (e.g. after skin analysis),
+    // find the authentic shade variant matching the customer's analyzed profile!
+    if (!defaultVariant && preferredTone && preferredTone !== 'All' && preferredTone !== 'Unknown') {
       const pTone = preferredTone.toLowerCase();
       const pUnder = preferredUndertone && preferredUndertone !== 'All' && preferredUndertone !== 'Unknown'
         ? preferredUndertone.toLowerCase()
         : null;
 
-      // 1. Verified variant matching both skinTone AND undertone (or neutral/universal undertone)
+      // 1. Verified variant matching both skinTone AND undertone
       defaultVariant = sortedVariants.find((v) => {
-        const vTone = (v.skinTone || '').toLowerCase();
-        const vUnder = (v.undertone || '').toLowerCase();
-        const toneMatches = vTone === pTone || vTone === 'universal';
-        const underMatches = !pUnder || vUnder === pUnder || vUnder === 'neutral' || vUnder === 'universal' || pUnder === 'neutral';
-        return v.isVerified && toneMatches && underMatches;
+        return (v.isVerified ?? true) && isSkinToneMatch(v.skinTone, pTone) && isUndertoneMatch(v.undertone, pUnder);
       });
 
       // 2. Any variant matching both skinTone AND undertone
       if (!defaultVariant) {
         defaultVariant = sortedVariants.find((v) => {
-          const vTone = (v.skinTone || '').toLowerCase();
-          const vUnder = (v.undertone || '').toLowerCase();
-          const toneMatches = vTone === pTone || vTone === 'universal';
-          const underMatches = !pUnder || vUnder === pUnder || vUnder === 'neutral' || vUnder === 'universal';
-          return toneMatches && underMatches;
+          return isSkinToneMatch(v.skinTone, pTone) && isUndertoneMatch(v.undertone, pUnder);
         });
       }
 
-      // 3. Verified variant matching skinTone
+      // 3. Any variant matching skinTone
       if (!defaultVariant) {
-        defaultVariant = sortedVariants.find((v) => {
-          const vTone = (v.skinTone || '').toLowerCase();
-          return v.isVerified && (vTone === pTone || vTone === 'universal');
-        });
-      }
-
-      // 4. Any variant matching skinTone
-      if (!defaultVariant) {
-        defaultVariant = sortedVariants.find((v) => {
-          const vTone = (v.skinTone || '').toLowerCase();
-          return vTone === pTone || vTone === 'universal';
-        });
-      }
-    }
-
-    // Priority 2: If no tone match or no tone specified, check if baseProduct has a designated target shade
-    if (!defaultVariant) {
-      const targetShade = baseProduct.shade || baseProduct.shadeName;
-      if (targetShade) {
-        defaultVariant = sortedVariants.find(
-          (v) => v.shadeName.toLowerCase() === targetShade.toLowerCase()
-        );
+        defaultVariant = sortedVariants.find((v) => isSkinToneMatch(v.skinTone, pTone));
       }
     }
 
@@ -265,6 +248,11 @@ export function deduplicateAndGroupProducts(
       defaultVariant = sortedVariants[0];
     }
 
+    const isPh = (u?: string | null) => !u || u.includes('product_foundation_bottle') || u.includes('placeholder');
+    const bestProductImg = !isPh(baseProduct.imageUrl) ? baseProduct.imageUrl : (!isPh(baseProduct.image) ? baseProduct.image : null);
+    const bestVariantImg = !isPh(defaultVariant.imageUrl) ? defaultVariant.imageUrl : null;
+    const resolvedImg = bestProductImg || bestVariantImg || baseProduct.imageUrl || baseProduct.image || defaultVariant.imageUrl;
+
     const finalized: Product = {
       ...baseProduct,
       shade: defaultVariant.shadeName,
@@ -272,8 +260,8 @@ export function deduplicateAndGroupProducts(
       shadeHex: defaultVariant.swatchHex || getSwatchHex(defaultVariant.skinTone, defaultVariant.undertone, defaultVariant.shadeName),
       skinTone: defaultVariant.skinTone || baseProduct.skinTone,
       undertone: defaultVariant.undertone || baseProduct.undertone,
-      imageUrl: defaultVariant.imageUrl || baseProduct.imageUrl || baseProduct.image,
-      image: defaultVariant.imageUrl || baseProduct.imageUrl || baseProduct.image,
+      imageUrl: resolvedImg,
+      image: resolvedImg,
       purchaseLink: defaultVariant.purchaseLink || baseProduct.purchaseLink,
       sourceUrl: defaultVariant.purchaseLink || baseProduct.sourceUrl || baseProduct.purchaseLink,
       variants: sortedVariants,
@@ -286,3 +274,283 @@ export function deduplicateAndGroupProducts(
 
   return results;
 }
+
+export type ShadeMatchTier = 1 | 2 | 3;
+
+export interface PrioritizedVariantMatch {
+  variant: ProductVariant;
+  tier: ShadeMatchTier;
+  tierLabel: string;
+  resolvedHex: string;
+}
+
+/**
+ * Ensures any variant has a normalized uppercase #RRGGBB hex code.
+ */
+export function getNormalizedHex(
+  swatchHex?: string | null,
+  skinTone?: string | null,
+  undertone?: string | null,
+  shadeName?: string | null
+): string {
+  const raw = (swatchHex || '').trim();
+  if (/^#[0-9A-F]{6}$/i.test(raw)) {
+    return raw.toUpperCase();
+  }
+  if (/^#[0-9A-F]{3}$/i.test(raw)) {
+    return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toUpperCase();
+  }
+  return getSwatchHex(skinTone, undertone, shadeName).toUpperCase();
+}
+
+function isExactTokenMatch(fieldVal: string | null | undefined, target: string): boolean {
+  if (!fieldVal) return false;
+  const tokens = parseToneTokens(fieldVal);
+  return tokens.includes(target.toLowerCase().trim());
+}
+
+function isUniversalField(fieldVal: string | null | undefined): boolean {
+  if (!fieldVal) return false;
+  const tokens = parseToneTokens(fieldVal);
+  return tokens.includes('universal') || tokens.includes('all');
+}
+
+function getDeltaEFromHex(hexA: string, hexB: string): number {
+  const a = hexToLab(hexA);
+  const b = hexToLab(hexB);
+  return Math.hypot(a.L - b.L, a.a - b.a, a.b - b.b);
+}
+
+/**
+ * Filters and ranks all matching shade variants of a product strictly by priority:
+ *   Tier 1: Exact SkinTone AND Exact Undertone
+ *   Tier 2: Exact SkinTone (compatible or other undertone)
+ *   Tier 3: Universal / All shades
+ */
+export function getPrioritizedMatchingVariants(
+  product: Product,
+  targetTone?: string | null,
+  targetUndertone?: string | null,
+  userHex?: string | null
+): PrioritizedVariantMatch[] {
+  const rawVariants: ProductVariant[] =
+    product.variants && product.variants.length > 0
+      ? product.variants
+      : [
+          {
+            variantId: Number(String(product.id || product.productId || '1').replace('prod_', '') || 1),
+            productId: Number(String(product.id || product.productId || '1').replace('prod_', '') || 1),
+            shadeName: product.shade || product.shadeName || 'Natural Shade',
+            skinTone: product.skinTone || 'Universal',
+            undertone: product.undertone || 'Universal',
+            swatchHex: product.shadeHex,
+            swatchImageUrl: undefined,
+            imageUrl: product.imageUrl || product.image,
+            purchaseLink: product.purchaseLink || product.sourceUrl || product.officialUrl || '#',
+            isVerified: product.isVerified ?? true,
+            isActive: true,
+          },
+        ];
+
+  // Deduplicate variants by shadeName cleanly
+  const seenShades = new Set<string>();
+  const uniqueVariants: ProductVariant[] = [];
+  for (const v of rawVariants) {
+    const key = (v.shadeName || 'Default Shade').trim().toLowerCase();
+    if (!seenShades.has(key)) {
+      seenShades.add(key);
+      uniqueVariants.push(v);
+    }
+  }
+
+  const normTone = targetTone && targetTone !== 'All' && targetTone !== 'Unknown' ? targetTone.trim() : '';
+  const normUnder =
+    targetUndertone && targetUndertone !== 'All' && targetUndertone !== 'Unknown'
+      ? targetUndertone.trim()
+      : '';
+
+  interface ScoredMatch extends PrioritizedVariantMatch {
+    subRank: number;
+    colorDistance: number;
+  }
+
+  const scored: ScoredMatch[] = [];
+
+  for (const variant of uniqueVariants) {
+    const vTone = variant.skinTone ?? product.skinTone ?? '';
+    const vUnder = variant.undertone ?? product.undertone ?? '';
+    const resolvedHex = getNormalizedHex(variant.swatchHex, vTone || normTone, vUnder || normUnder, variant.shadeName);
+
+    let tier: ShadeMatchTier | null = null;
+    let tierLabel = '';
+    let subRank = 99;
+
+    const exactTone = normTone ? isExactTokenMatch(vTone, normTone) : false;
+    const universalTone = isUniversalField(vTone) || !vTone.trim();
+    const exactUnder = normUnder ? isExactTokenMatch(vUnder, normUnder) : false;
+    const universalUnder = isUniversalField(vUnder) || !vUnder.trim();
+    const compatibleUnder =
+      !normUnder ||
+      exactUnder ||
+      universalUnder ||
+      isExactTokenMatch(vUnder, 'neutral') ||
+      (normUnder.toLowerCase() === 'warm' && isExactTokenMatch(vUnder, 'olive')) ||
+      (normUnder.toLowerCase() === 'olive' && isExactTokenMatch(vUnder, 'warm'));
+
+    if (!normTone) {
+      // No specific skin tone target — match by undertone then universal
+      if (exactUnder) {
+        tier = 1;
+        tierLabel = 'Exact Undertone Match';
+        subRank = 0;
+      } else if (universalTone || universalUnder || compatibleUnder) {
+        tier = 3;
+        tierLabel = 'Universal Shade';
+        subRank = 1;
+      }
+    } else if (exactTone && exactUnder) {
+      // Priority 1: Exact SkinTone AND Exact Undertone
+      tier = 1;
+      tierLabel = 'Skin Tone & Undertone Match';
+      subRank = 0;
+    } else if (exactTone) {
+      // Priority 2: Exact SkinTone (compatible undertone slightly before contrasting)
+      tier = 2;
+      tierLabel = 'Skin Tone Match';
+      subRank = compatibleUnder ? (isUniversalField(vUnder) ? 1 : 2) : 3;
+    } else if (universalTone) {
+      // Priority 3: Universal / All
+      tier = 3;
+      tierLabel = 'Universal Shade';
+      subRank = exactUnder ? 0 : compatibleUnder ? 1 : 2;
+    } else if (universalUnder && !vTone.trim()) {
+      tier = 3;
+      tierLabel = 'Universal Shade';
+      subRank = 2;
+    }
+
+    if (tier !== null) {
+      const colorDistance =
+        userHex && /^#[0-9A-F]{6}$/i.test(userHex.trim())
+          ? getDeltaEFromHex(resolvedHex, userHex.trim())
+          : 999;
+
+      scored.push({
+        variant: {
+          ...variant,
+          swatchHex: resolvedHex,
+        },
+        tier,
+        tierLabel,
+        resolvedHex,
+        subRank,
+        colorDistance,
+      });
+    }
+  }
+
+  scored.sort((a, b) => {
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.subRank !== b.subRank) return a.subRank - b.subRank;
+    if (a.colorDistance !== b.colorDistance) return a.colorDistance - b.colorDistance;
+    const aVer = a.variant.isVerified ? 1 : 0;
+    const bVer = b.variant.isVerified ? 1 : 0;
+    if (bVer !== aVer) return bVer - aVer;
+    return a.variant.shadeName.localeCompare(b.variant.shadeName);
+  });
+
+  return scored.map(({ variant, tier, tierLabel, resolvedHex }) => ({
+    variant,
+    tier,
+    tierLabel,
+    resolvedHex,
+  }));
+}
+
+/**
+ * Picks the single highest-priority matching shade for a product
+ * (Tone + Undertone > Tone > Universal), with fallback to its primary shade if none matched explicitly.
+ */
+export function getBestMatchingShade(
+  product: Product,
+  targetTone?: string | null,
+  targetUndertone?: string | null,
+  userHex?: string | null
+): PrioritizedVariantMatch | null {
+  const matches = getPrioritizedMatchingVariants(product, targetTone, targetUndertone, userHex);
+  if (matches.length > 0) return matches[0];
+
+  const fallbackVariant = product.variants?.[0] || {
+    variantId: Number(String(product.id || product.productId || '1').replace('prod_', '') || 1),
+    productId: Number(String(product.id || product.productId || '1').replace('prod_', '') || 1),
+    shadeName: product.shade || product.shadeName || 'Natural Shade',
+    skinTone: product.skinTone || 'Universal',
+    undertone: product.undertone || 'Universal',
+    swatchHex: product.shadeHex,
+    imageUrl: product.imageUrl || product.image,
+    purchaseLink: product.purchaseLink || '#',
+    isVerified: product.isVerified ?? true,
+    isActive: true,
+  };
+
+  return {
+    variant: fallbackVariant,
+    tier: 3,
+    tierLabel: 'Universal Shade',
+    resolvedHex: getNormalizedHex(
+      fallbackVariant.swatchHex || product.shadeHex,
+      fallbackVariant.skinTone || targetTone,
+      fallbackVariant.undertone || targetUndertone,
+      fallbackVariant.shadeName
+    ),
+  };
+}
+
+/**
+ * Ensures recommended products have the complete variant catalog merged from catalogProducts
+ * so multi-shade swatch cards and row matching always see every shade of each product.
+ */
+export function hydrateProductsWithCatalogVariants(
+  recommendedProducts: Product[],
+  catalogProducts: Product[]
+): Product[] {
+  if (!recommendedProducts || recommendedProducts.length === 0) return [];
+  if (!catalogProducts || catalogProducts.length === 0) return recommendedProducts;
+
+  const catalogByKey = new Map<string, ProductVariant[]>();
+  for (const cp of catalogProducts) {
+    const cleanName = extractBaseProductName(cp.name).toLowerCase();
+    const brand = (cp.brand || 'cosmetic').toLowerCase();
+    const key = `${brand}___${cleanName}`;
+    const existing = catalogByKey.get(key) || [];
+    const cpVariants = cp.variants && cp.variants.length > 0 ? cp.variants : [];
+    for (const v of cpVariants) {
+      if (!existing.some((ev) => ev.shadeName.toLowerCase() === v.shadeName.toLowerCase())) {
+        existing.push(v);
+      }
+    }
+    catalogByKey.set(key, existing);
+  }
+
+  return recommendedProducts.map((rec) => {
+    const cleanName = extractBaseProductName(rec.name).toLowerCase();
+    const brand = (rec.brand || 'cosmetic').toLowerCase();
+    const key = `${brand}___${cleanName}`;
+    const catalogVariants = catalogByKey.get(key);
+    if (!catalogVariants || catalogVariants.length === 0) return rec;
+
+    const merged = [...(rec.variants || [])];
+    for (const cv of catalogVariants) {
+      if (!merged.some((mv) => mv.shadeName.toLowerCase() === cv.shadeName.toLowerCase())) {
+        merged.push(cv);
+      }
+    }
+    return {
+      ...rec,
+      variants: merged,
+      variantCount: merged.length,
+      hasVariants: merged.length > 1,
+    };
+  });
+}
+

@@ -17,7 +17,7 @@ import {
 import { Product, SkinTone, Undertone, UserProfile } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { fetchRecommendations, fetchCategories, RecommendationResult } from '../services/api';
-import { deduplicateAndGroupProducts } from '../utils/productUtils';
+import { deduplicateAndGroupProducts, hydrateProductsWithCatalogVariants } from '../utils/productUtils';
 
 interface RecommendationsPageProps {
   user: UserProfile;
@@ -26,7 +26,7 @@ interface RecommendationsPageProps {
   compareIds: string[];
   onToggleFavorite: (id: string) => void;
   onToggleCompare: (id: string) => void;
-  onSelectProduct: (id: string) => void;
+  onSelectProduct: (id: string, shadeName?: string) => void;
   onNavigate: (page: string) => void;
 }
 
@@ -41,7 +41,6 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
   onNavigate,
 }) => {
   // Recommendation Input States
-  const [selectedCountry, setSelectedCountry] = useState<string>(user.country || 'Bangladesh');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [activeSkinTone, setActiveSkinTone] = useState<string>(user.skinTone || 'Medium');
   const [activeUndertone, setActiveUndertone] = useState<string>(user.undertone || 'Warm');
@@ -54,17 +53,11 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
     if (user.undertone && user.undertone !== 'Unknown') {
       setActiveUndertone(user.undertone);
     }
-    if (user.country) {
-      setSelectedCountry(user.country);
-    }
-  }, [user.skinTone, user.undertone, user.country]);
+  }, [user.skinTone, user.undertone]);
 
   // Recommendation Results
   const [recommendations, setRecommendations] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-
-  // Available countries
-  const countries = ['Bangladesh', 'United States', 'United Kingdom', 'Canada', 'Australia', 'India'];
 
   // Categories list
   const [categories, setCategories] = useState<string[]>([
@@ -106,7 +99,6 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
         const result: RecommendationResult = await fetchRecommendations({
           skinTone: activeSkinTone,
           undertone: activeUndertone,
-          country: selectedCountry,
           category: selectedCategory !== 'All' ? selectedCategory : undefined,
         });
 
@@ -124,11 +116,12 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [activeSkinTone, activeUndertone, selectedCountry, selectedCategory]);
+  }, [activeSkinTone, activeUndertone, selectedCategory]);
 
   const displayedProducts = useMemo(() => {
-    return deduplicateAndGroupProducts(recommendations, activeSkinTone, activeUndertone);
-  }, [recommendations, activeSkinTone, activeUndertone]);
+    const hydrated = hydrateProductsWithCatalogVariants(recommendations, fallbackProducts);
+    return deduplicateAndGroupProducts(hydrated, activeSkinTone, activeUndertone);
+  }, [recommendations, fallbackProducts, activeSkinTone, activeUndertone]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
@@ -167,7 +160,7 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
             <span className="text-[11px] text-[#FFE5D9]/50 font-normal">Adjust any field below to recalculate recommendations</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             
             {/* 1. Skin Tone */}
             <div className="p-3 bg-[#2a1e22] rounded-xl border border-[#FFE5D9]/20 space-y-1">
@@ -201,22 +194,6 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
               </select>
             </div>
 
-            {/* 3. Country */}
-            <div className="p-3 bg-[#2a1e22] rounded-xl border border-[#FFE5D9]/20 space-y-1">
-              <label className="text-[11px] uppercase tracking-wider text-[#FFE5D9]/70 block font-medium">
-                Country
-              </label>
-              <select
-                value={selectedCountry}
-                onChange={(e) => setSelectedCountry(e.target.value)}
-                className="w-full bg-[#1c1517] text-white text-sm font-semibold rounded-lg px-2.5 py-1.5 border border-[#FFE5D9]/30 focus:outline-none focus:border-[#FFB4A2] cursor-pointer"
-              >
-                {countries.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-
           </div>
         </div>
 
@@ -230,7 +207,7 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
             <span>Select Makeup Category:</span>
           </div>
           <span className="text-xs text-[#B5838D] font-mono-nums">
-            Showing {recommendations.length} formulas in {selectedCountry}
+            Showing {displayedProducts.length} personalized formulas
           </span>
         </div>
 
@@ -266,7 +243,7 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
               No formulas matched in this category
             </h3>
             <p className="text-xs text-stone-600 max-w-md mx-auto">
-              No recommendations available in this category for {activeSkinTone} skin with {activeUndertone} undertones in {selectedCountry}. Switch to <strong>All</strong> categories or explore the full catalog.
+              No recommendations available in this category for {activeSkinTone} skin with {activeUndertone} undertones. Switch to <strong>All</strong> categories or explore the full catalog.
             </p>
             <div className="pt-2 flex justify-center gap-3">
               <button
@@ -294,6 +271,10 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
                 onToggleFavorite={onToggleFavorite}
                 onToggleCompare={onToggleCompare}
                 onSelectProduct={onSelectProduct}
+                recommendationContext={{
+                  skinTone: activeSkinTone,
+                  undertone: activeUndertone,
+                }}
               />
             ))}
           </div>

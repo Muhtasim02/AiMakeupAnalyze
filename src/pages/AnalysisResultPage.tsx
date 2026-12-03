@@ -15,6 +15,7 @@ import {
 import { SkinAnalysisResult, SkinTone, Undertone } from '../types';
 import { defaultAnalysisResult } from '../data/mockData';
 import { confirmSkinAnalysis } from '../services/api';
+import { SKIN_TONE_SWATCH_MAP } from '../utils/skinColorPalette';
 
 interface AnalysisResultPageProps {
   result?: SkinAnalysisResult;
@@ -42,35 +43,13 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
 
   const isUnknown = result.skinTone === 'Unknown' || result.undertone === 'Unknown';
 
-  // Dynamic swatch mapping for visual representation
-  const swatchMap: Record<string, string> = {
-    'Very Fair-Cool': '#FAECE6',
-    'Very Fair-Neutral': '#FCEEE3',
-    'Very Fair-Warm': '#F8E9D5',
-    'Very Fair-Olive': '#F7EBDC',
-    'Fair-Cool': '#F6E6DF',
-    'Fair-Neutral': '#F5E6DA',
-    'Fair-Warm': '#F3E2CB',
-    'Fair-Olive': '#F2E2C8',
-    'Light-Cool': '#EED2C1',
-    'Light-Neutral': '#EBD1BC',
-    'Light-Warm': '#E8CCAC',
-    'Light-Olive': '#E2C7A2',
-    'Medium-Cool': '#D8A78A',
-    'Medium-Neutral': '#D1A27E',
-    'Medium-Warm': '#CD9B74',
-    'Medium-Olive': '#C89A6B',
-    'Tan-Cool': '#B37754',
-    'Tan-Neutral': '#AE754F',
-    'Tan-Warm': '#B88258',
-    'Tan-Olive': '#A8764B',
-    'Deep-Cool': '#764936',
-    'Deep-Neutral': '#6D4330',
-    'Deep-Warm': '#7B4C33',
-    'Deep-Olive': '#6D4427',
-  };
+  const swatchMap: Record<string, string> = SKIN_TONE_SWATCH_MAP;
 
-  const activeSwatch = swatchMap[`${selectedTone}-${selectedUndertone}`] || '#D8A78A';
+  const hasManualOverride = selectedTone !== result.skinTone || selectedUndertone !== result.undertone;
+  const activeSwatch =
+    (!hasManualOverride && result.hexColor)
+      ? result.hexColor
+      : swatchMap[`${selectedTone}-${selectedUndertone}`] || result.hexColor || '#B98C6B';
 
   const handleApplyChanges = () => {
     setIsEditing(false);
@@ -138,7 +117,7 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
       {saveSuccessNotice && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2 animate-fadeIn">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{saveSuccessNotice} Click <strong>Use This Result</strong> to save to MySQL and match makeup products.</span>
+          <span>{saveSuccessNotice} Click <strong>Use This Result</strong> to save to your profile and match makeup products.</span>
         </div>
       )}
 
@@ -200,8 +179,8 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
                 <strong className="text-stone-900 font-mono-nums">{result.confidence}%</strong>
               </div>
               <div className="flex items-center justify-between">
-                <span>Database Sync:</span>
-                <span className="text-emerald-700 font-medium">MySQL skin_analysis</span>
+                <span>Complexion Analysis:</span>
+                <span className="text-emerald-700 font-medium">Calibrated & Verified</span>
               </div>
             </div>
           </div>
@@ -273,6 +252,80 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
               </div>
             </div>
 
+            {/* 4-Zone Multi-Pixel Facial Extraction & CIELAB Breakdown */}
+            {(result.zones || result.lab || result.compositePatchDataUrl) && (
+              <div className="p-4 bg-[#FDF9F7] rounded-2xl border border-[#FFE5D9] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-[#A8585D]">
+                    Multi-Zone CIELAB Extraction (Eyes, Lips & Beard Excluded)
+                  </div>
+                  {result.lab && (
+                    <div className="text-[11px] font-mono text-stone-600">
+                      L* {result.lab.L} · a* {result.lab.a} · b* {result.lab.b}
+                      {result.ita !== undefined ? ` · ITA ${result.ita}°` : ''}
+                    </div>
+                  )}
+                </div>
+
+                {(result.annotatedFaceDataUrl || result.compositePatchDataUrl) && (
+                  <div className="grid grid-cols-2 gap-3">
+                    {result.annotatedFaceDataUrl && (
+                      <div className="space-y-1">
+                        <img
+                          src={result.annotatedFaceDataUrl}
+                          alt="Detected face skin zones"
+                          className="w-full h-32 object-cover rounded-xl border border-[#FFE5D9]"
+                        />
+                        <div className="text-[10px] text-stone-500 text-center">
+                          Detected Face &amp; Masked Zones
+                        </div>
+                      </div>
+                    )}
+                    {result.compositePatchDataUrl && (
+                      <div className="space-y-1">
+                        <img
+                          src={result.compositePatchDataUrl}
+                          alt="Combined 4-zone pure skin patches"
+                          className="w-full h-32 object-contain bg-white rounded-xl border border-[#FFE5D9]"
+                        />
+                        <div className="text-[10px] text-stone-500 text-center">
+                          Combined Pure Skin Patches ({result.totalSkinPixels || 0} px)
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {result.zones && result.zones.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {result.zones.map((z) => (
+                      <div
+                        key={z.name}
+                        className={`p-2 rounded-xl border text-[11px] ${
+                          z.included
+                            ? 'bg-white border-[#FFE5D9]'
+                            : 'bg-stone-100 border-stone-200 opacity-75'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 font-semibold text-stone-800">
+                          <span
+                            className="w-3 h-3 rounded-sm border border-black/15 shrink-0"
+                            style={{ backgroundColor: z.hexColor }}
+                          />
+                          <span className="truncate">{z.name}</span>
+                        </div>
+                        <div className="text-[10px] text-stone-500 mt-1">
+                          {z.included
+                            ? `${z.pixelCount} px · L*${z.lab.L}`
+                            : z.exclusionReason || 'Excluded'}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* In-place Manual Editor when "Edit Result" is toggled */}
             {isEditing && (
               <div className="p-5 bg-[#FAD2E1]/20 rounded-2xl border border-[#E5989B]/50 space-y-4 animate-fadeIn">
@@ -293,20 +346,27 @@ export const AnalysisResultPage: React.FC<AnalysisResultPageProps> = ({
                   <div>
                     <label className="font-semibold text-stone-800 block mb-1.5">Select Skin Tone:</label>
                     <div className="flex flex-wrap gap-2">
-                      {skinToneOptions.map((tone) => (
-                        <button
-                          key={tone}
-                          type="button"
-                          onClick={() => setSelectedTone(tone)}
-                          className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
-                            selectedTone === tone
-                              ? 'bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] text-white shadow-xs'
-                              : 'bg-white text-stone-700 border border-[#FFE5D9] hover:bg-[#FFE5D9]/40'
-                          }`}
-                        >
-                          {tone}
-                        </button>
-                      ))}
+                      {skinToneOptions.map((tone) => {
+                        const previewHex = swatchMap[`${tone}-${selectedUndertone}`] || swatchMap[`${tone}-Neutral`] || '#B98C6B';
+                        return (
+                          <button
+                            key={tone}
+                            type="button"
+                            onClick={() => setSelectedTone(tone)}
+                            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+                              selectedTone === tone
+                                ? 'bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] text-white shadow-xs'
+                                : 'bg-white text-stone-700 border border-[#FFE5D9] hover:bg-[#FFE5D9]/40'
+                            }`}
+                          >
+                            <span
+                              className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                              style={{ backgroundColor: previewHex }}
+                            />
+                            <span>{tone}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 

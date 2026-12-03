@@ -28,12 +28,12 @@ interface ProfilePageProps {
 }
 
 const skinToneOptions: { tone: SkinTone; label: string; hex: string; desc: string }[] = [
-  { tone: 'Very Fair', label: 'Very Fair', hex: '#F9ECE8', desc: 'Porcelain & alabaster with delicate translucence' },
-  { tone: 'Fair', label: 'Fair', hex: '#F4E3D7', desc: 'Ivory & cream with gentle warmth' },
-  { tone: 'Light', label: 'Light', hex: '#E8C8A9', desc: 'Classic beige & golden buff radiance' },
-  { tone: 'Medium', label: 'Medium', hex: '#CD9B74', desc: 'True natural golden beige & warm sand' },
-  { tone: 'Tan', label: 'Tan', hex: '#B88258', desc: 'Sun-kissed bronze, caramel & warm olive' },
-  { tone: 'Deep', label: 'Deep', hex: '#7B4C33', desc: 'Rich espresso, mocha & deep chestnut warmth' },
+  { tone: 'Very Fair', label: 'Pale / Very Fair', hex: '#F8E4D6', desc: 'Extremely light with minimal melanin, delicate peach or pink hue' },
+  { tone: 'Fair', label: 'Fair', hex: '#E6C9A8', desc: 'Low melanin with soft beige or ivory appearance' },
+  { tone: 'Light', label: 'Light / Honey', hex: '#D1AC8A', desc: 'Low-to-medium melanin with golden, yellow, or light beige undertones' },
+  { tone: 'Medium', label: 'Medium / Wheatish', hex: '#B98C6B', desc: 'Balanced melanin, natural wheatish lighter brown tone' },
+  { tone: 'Tan', label: 'Olive / Dusky (Tan)', hex: '#8F6B4A', desc: 'High melanin, richer dusky tone with greenish or golden brown undertones' },
+  { tone: 'Deep', label: 'Dark / Deep', hex: '#5A3E2B', desc: 'Highest melanin content, ranging from deep brown to espresso' },
 ];
 
 const undertoneOptions: { undertone: Undertone; label: string; badgeColor: string; desc: string }[] = [
@@ -74,6 +74,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [dbStatus, setDbStatus] = useState<{ isConnected: boolean; message: string; version?: string } | null>(null);
   const [isCheckingDb, setIsCheckingDb] = useState(false);
+  const [isEmailVerified, setIsEmailVerified] = useState<boolean>(Boolean(user.isEmailVerified));
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Check Supabase connection status
@@ -110,6 +111,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         if (p.skinTone && p.skinTone !== 'Unknown') setSkinTone(p.skinTone);
         if (p.undertone && p.undertone !== 'Unknown') setUndertone(p.undertone);
         if (p.avatarUrl || p.profilePic) setAvatarUrl(p.avatarUrl || p.profilePic || '');
+        if (typeof p.isEmailVerified === 'boolean') setIsEmailVerified(p.isEmailVerified);
       })
       .catch((err) => console.warn('Could not load profile from Supabase:', err));
 
@@ -130,6 +132,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     if (user.skinTone && user.skinTone !== 'Unknown') setSkinTone(user.skinTone);
     if (user.undertone && user.undertone !== 'Unknown') setUndertone(user.undertone);
     if (user.avatarUrl || user.profilePic) setAvatarUrl(user.avatarUrl || user.profilePic || '');
+    if (typeof user.isEmailVerified === 'boolean') setIsEmailVerified(user.isEmailVerified);
   }, [user]);
 
   // Handle local image file upload & conversion to base64
@@ -196,6 +199,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       };
 
       const serverResult = await updateUserProfile(updatedData);
+      const nextVerified = Boolean(serverResult?.isEmailVerified ?? isEmailVerified);
+      setIsEmailVerified(nextVerified);
 
       // Update parent application state immediately
       onUpdateUser({
@@ -208,11 +213,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         undertone: (serverResult?.undertone || updatedData.undertone) as Undertone,
         avatarUrl: serverResult?.avatarUrl || serverResult?.profilePic || updatedData.avatarUrl,
         profilePic: serverResult?.profilePic || serverResult?.avatarUrl || updatedData.profilePic,
+        isEmailVerified: nextVerified,
       });
 
       setStatusMessage({
         type: 'success',
-        text: 'Your profile details and complexion calibrations have been updated successfully!',
+        text: nextVerified
+          ? 'Your profile details and complexion calibrations have been updated successfully!'
+          : 'Profile saved! Please verify your updated email address below using the verification code.',
       });
     } catch (err: any) {
       setStatusMessage({
@@ -246,11 +254,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         <div className="shrink-0 p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1.5 min-w-[200px]">
           <span className="text-[11px] font-semibold text-stone-300 uppercase tracking-wider block">Account Status</span>
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-            <span className="text-xs font-bold text-white">Verified Account</span>
+            <span className={`w-2.5 h-2.5 rounded-full ${isEmailVerified ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+            <span className="text-xs font-bold text-white">
+              {isEmailVerified ? 'Email Verified' : 'Email Unverified'}
+            </span>
           </div>
           <p className="text-[11px] text-stone-400 leading-tight">
-            Complexion Match Enabled
+            {isEmailVerified ? 'Database Verified Account' : 'Verification Code Required'}
           </p>
         </div>
       </div>
@@ -411,7 +421,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <span>Personal Information & Contact Details</span>
             </h2>
             <p className="text-xs text-stone-500">
-              Update your contact and shipping information to ensure fast order deliveries and tailored recommendations.
+              Update your contact and location information to ensure tailored product recommendations.
             </p>
           </div>
 
@@ -435,10 +445,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
             {/* Email Address */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-[#E5989B]" />
-                <span>Email Address *</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#E5989B]" />
+                  <span>Email Address *</span>
+                </label>
+                {isEmailVerified && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-800 border-emerald-200">
+                    Verified
+                  </span>
+                )}
+              </div>
               <input
                 type="email"
                 required

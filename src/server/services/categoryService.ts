@@ -7,10 +7,8 @@ export class CategoryService {
         c.category_id,
         c.category_name,
         c.description,
-        COUNT(p.product_id) as product_count
+        (SELECT COUNT(*) FROM products p WHERE p.category_id = c.category_id AND p.is_active IS NOT FALSE) as product_count
       FROM categories c
-      LEFT JOIN products p ON c.category_id = p.category_id AND (p.is_active = true OR p.is_active = 1)
-      GROUP BY c.category_id, c.category_name, c.description
       ORDER BY c.category_name ASC
     `;
     const [rows]: any = await pool.query(query);
@@ -45,6 +43,13 @@ export class CategoryService {
       );
       if (otherCats && otherCats.length > 0) {
         const fallbackId = otherCats[0].category_id;
+        await pool.query('UPDATE products SET category_id = ? WHERE category_id = ?', [fallbackId, id]);
+      } else {
+        // Create a fallback category before removing the last one so foreign keys don't fail
+        const [fallback]: any = await pool.query(
+          "INSERT INTO categories (category_name, description) VALUES ('Cosmetics', 'Standard cosmetics category')"
+        );
+        const fallbackId = fallback.insertId;
         await pool.query('UPDATE products SET category_id = ? WHERE category_id = ?', [fallbackId, id]);
       }
     } catch (e: any) {

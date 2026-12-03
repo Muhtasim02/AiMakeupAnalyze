@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Camera, Sparkles, Heart, Scale, User, Shield, Menu, X, LogOut, ShoppingBag } from 'lucide-react';
-import { UserProfile } from '../types';
+import { Camera, Heart, User, Shield, Menu, X, LogOut, Bell } from 'lucide-react';
+import { PlanStatusInfo, UserProfile } from '../types';
 import { BrandFlowerIcon } from './BrandFlowerIcon';
 
 interface NavbarProps {
@@ -9,6 +9,9 @@ interface NavbarProps {
   user: UserProfile;
   favoritesCount: number;
   compareCount: number;
+  unreadNotificationsCount?: number;
+  planStatus?: PlanStatusInfo | null;
+  onOpenNotifications?: () => void;
   onLogout?: () => void;
 }
 
@@ -18,6 +21,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   user,
   favoritesCount,
   compareCount,
+  unreadNotificationsCount = 0,
+  planStatus,
+  onOpenNotifications,
   onLogout,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -26,8 +32,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'home', label: 'Home' },
     { id: 'products', label: 'Catalog' },
     { id: 'recommendations', label: 'Recommendations' },
+    { id: 'plans', label: 'Plans' },
     { id: 'profile', label: 'Profile' },
-    { id: 'orders', label: 'Orders' },
     { id: 'compare', label: 'Compare', count: compareCount },
     { id: 'favorites', label: 'Favorites', count: favoritesCount },
   ];
@@ -81,18 +87,22 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Primary actions & User status */}
           <div className="hidden md:flex items-center gap-2.5">
-            {/* Quick Orders Button */}
-            <button
-              onClick={() => handleLinkClick('orders')}
-              title="View Placed Orders & Checkout"
-              className={`relative p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center ${
-                currentPage === 'orders'
-                  ? 'bg-[#FFE5D9] text-[#A8585D] border border-[#E5989B]/40 shadow-2xs font-semibold'
-                  : 'text-stone-600 hover:text-[#A8585D] hover:bg-[#FFE5D9]/50 border border-[#FFE5D9] bg-white'
-              }`}
-            >
-              <ShoppingBag className="w-4 h-4" />
-            </button>
+            {/* Notifications Bell Button */}
+            {onOpenNotifications && (
+              <button
+                type="button"
+                onClick={onOpenNotifications}
+                title="View Payment & Admin Notifications"
+                className="relative p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center text-stone-600 hover:text-[#A8585D] hover:bg-[#FFE5D9]/50 border border-[#FFE5D9] bg-white"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadNotificationsCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 bg-[#E2136E] text-white text-[9px] font-bold px-1.5 py-0.2 rounded-full border border-white font-mono-nums">
+                    {unreadNotificationsCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             {/* Quick Favorites Button */}
             <button
@@ -153,7 +163,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
                 <div className="text-left hidden sm:block">
                   <div className="font-semibold text-stone-900 leading-tight truncate max-w-[100px]">{user.name || 'Profile'}</div>
-                  <div className="text-[10px] text-stone-500">{user.skinTone || 'Medium'} · {user.undertone || 'Warm'}</div>
+                  <div className="text-[10px] text-stone-500">
+                    {planStatus ? `${planStatus.planName} · ` : ''}{user.skinTone || 'Medium'}
+                  </div>
                 </div>
               </button>
 
@@ -171,6 +183,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Mobile menu trigger */}
           <div className="flex md:hidden items-center gap-1.5">
+            {onOpenNotifications && (
+              <button
+                type="button"
+                onClick={onOpenNotifications}
+                title="View Notifications"
+                className="relative p-1.5 rounded-lg text-stone-600 hover:text-[#A8585D] border border-[#FFE5D9] bg-white cursor-pointer"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadNotificationsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-[#E2136E] text-white text-[8px] font-bold px-1 rounded-full leading-none py-0.5">
+                    {unreadNotificationsCount}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               onClick={() => handleLinkClick('profile')}
               title="My Profile (Edit Photo, Phone, Skin Tone & Address)"
@@ -181,18 +208,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <User className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => handleLinkClick('orders')}
-              title="View My Orders"
-              className={`relative p-1.5 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
-                currentPage === 'orders'
-                  ? 'bg-[#FFE5D9] text-[#A8585D] border border-[#E5989B]/40'
-                  : 'text-stone-600 hover:text-stone-950 border border-[#FFE5D9] bg-white'
-              }`}
-            >
-              <ShoppingBag className="w-4 h-4" />
             </button>
 
             <button

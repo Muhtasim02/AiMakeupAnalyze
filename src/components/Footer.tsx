@@ -86,14 +86,6 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               </li>
               <li>
                 <button
-                  onClick={() => onNavigate('orders')}
-                  className="text-[#FFE5D9]/70 hover:text-white transition-colors cursor-pointer text-left"
-                >
-                  Placed Orders
-                </button>
-              </li>
-              <li>
-                <button
                   onClick={() => onNavigate('favorites')}
                   className="text-[#FFE5D9]/70 hover:text-white transition-colors cursor-pointer text-left"
                 >

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Shield,
   Plus,
@@ -28,9 +28,11 @@ import {
   ArrowUpDown,
   CheckSquare,
   Square,
+  CreditCard,
 } from 'lucide-react';
 import { Product, UserProfile } from '../types';
 import { ProductShadesManager } from '../components/ProductShadesManager';
+import { AdminTransactionsTab } from '../components/AdminTransactionsTab';
 import {
   importProductFromUrl,
   fetchAdminUsersOverview,
@@ -45,12 +47,33 @@ import {
   deactivateProduct,
   updateProductAvailability,
   createBrand,
+  deleteBrandApi,
   createCategory,
   deleteCategoryApi,
   fetchBrands,
   fetchCategories,
   purgeAllProductsApi,
 } from '../services/api';
+
+const STANDARD_BEAUTY_CATEGORIES = [
+  { categoryId: 1, categoryName: 'Foundation', description: 'Liquid, cream, powder, and serum foundations', productCount: 0 },
+  { categoryId: 2, categoryName: 'Concealer', description: 'Liquid, pot, and wand complexion concealers', productCount: 0 },
+  { categoryId: 3, categoryName: 'Setting Powder', description: 'Loose and translucent setting powders', productCount: 0 },
+  { categoryId: 4, categoryName: 'Compact Powder', description: 'Pressed and compact powders', productCount: 0 },
+  { categoryId: 5, categoryName: 'BB Cream', description: 'Blemish and beauty balm creams', productCount: 0 },
+  { categoryId: 6, categoryName: 'CC Cream', description: 'Color correcting complexion creams', productCount: 0 },
+  { categoryId: 7, categoryName: 'Tinted Moisturizer', description: 'Lightweight hydrating skin tints', productCount: 0 },
+  { categoryId: 8, categoryName: 'Primer', description: 'Complexion perfecting primers', productCount: 0 },
+  { categoryId: 9, categoryName: 'Bronzer', description: 'Powder and cream bronzers', productCount: 0 },
+  { categoryId: 10, categoryName: 'Highlighter', description: 'Liquid and powder illuminating highlighters', productCount: 0 },
+  { categoryId: 11, categoryName: 'Blush', description: 'Powder, cream, and liquid blushes', productCount: 0 },
+  { categoryId: 12, categoryName: 'Lipstick', description: 'Matte, satin, and cream lipsticks', productCount: 0 },
+  { categoryId: 13, categoryName: 'Lip Gloss', description: 'Shine and plumping lip glosses', productCount: 0 },
+  { categoryId: 14, categoryName: 'Mascara', description: 'Volumizing and lengthening mascaras', productCount: 0 },
+  { categoryId: 15, categoryName: 'Eyeliner', description: 'Liquid, gel, and pencil eyeliners', productCount: 0 },
+  { categoryId: 16, categoryName: 'Eyeshadow', description: 'Eyeshadow palettes and pigments', productCount: 0 },
+  { categoryId: 17, categoryName: 'Body Cream', description: 'Complexion body lotions and butter', productCount: 0 },
+];
 
 interface AdminDashboardPageProps {
   products: Product[];
@@ -60,7 +83,7 @@ interface AdminDashboardPageProps {
   onAdminAuthenticated?: (user: UserProfile) => void;
 }
 
-type AdminTab = 'products' | 'brands_categories' | 'import' | 'users';
+type AdminTab = 'products' | 'brands_categories' | 'import' | 'users' | 'transactions';
 
 export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   products,
@@ -97,9 +120,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [userSearchQuery, setUserSearchQuery] = useState<string>('');
   const [isLoadingUsers, setIsLoadingUsers] = useState<boolean>(false);
 
-  // Live Brands & Categories
-  const [brands, setBrands] = useState<any[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
+  // Live Brands & Categories (Instant cache initialization so categories are available with 0 delay)
+  const [brands, setBrands] = useState<any[]>(() => {
+    try {
+      const cached = localStorage.getItem('admin_cached_brands');
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [categories, setCategories] = useState<any[]>(() => {
+    try {
+      const cached = localStorage.getItem('admin_cached_categories');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return STANDARD_BEAUTY_CATEGORIES;
+  });
 
   // Local reactive copy of products for immediate feedback
   const [localProducts, setLocalProducts] = useState<Product[]>(products);
@@ -206,10 +248,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [isSavingImport, setIsSavingImport] = useState<boolean>(false);
   const [isCustomCategoryMode, setIsCustomCategoryMode] = useState<boolean>(false);
   const [customCategoryInput, setCustomCategoryInput] = useState<string>('');
+  const [isCustomBrandMode, setIsCustomBrandMode] = useState<boolean>(false);
+  const [customBrandInput, setCustomBrandInput] = useState<string>('');
 
-  // Category Deletion & Dynamic Refresh State
+  // Category & Brand Deletion & Dynamic Refresh State
   const [categoryToDelete, setCategoryToDelete] = useState<{ id: number | string; name: string } | null>(null);
   const [isDeletingCategory, setIsDeletingCategory] = useState<boolean>(false);
+  const [brandToDelete, setBrandToDelete] = useState<{ id: number | string; name: string } | null>(null);
+  const [isDeletingBrand, setIsDeletingBrand] = useState<boolean>(false);
   const [isRefreshingMeta, setIsRefreshingMeta] = useState<boolean>(false);
 
   // Update authentication status when currentUser changes
@@ -238,9 +284,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
   };
 
-  // Load Metadata when authenticated
+  const isMetaLoadingRef = useRef(false);
+
+  // Load Metadata when authenticated (cached + background revalidation)
   const loadMeta = async () => {
-    if (!isAdminAuthenticated) return;
+    if (!isAdminAuthenticated || isMetaLoadingRef.current) return;
+    isMetaLoadingRef.current = true;
     setIsRefreshingMeta(true);
     try {
       const [brs, cats, statData] = await Promise.all([
@@ -248,13 +297,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         fetchCategories().catch(() => []),
         fetchAdminStats().catch(() => null),
       ]);
-      if (Array.isArray(brs)) setBrands(brs);
-      if (Array.isArray(cats)) setCategories(cats);
+      if (Array.isArray(brs) && brs.length > 0) {
+        setBrands(brs);
+        try { localStorage.setItem('admin_cached_brands', JSON.stringify(brs)); } catch {}
+        if (!formBrandId || formBrandId === 1) {
+          setFormBrandId(Number(brs[0].brandId || brs[0].brand_id));
+        }
+      }
+      if (Array.isArray(cats) && cats.length > 0) {
+        setCategories(cats);
+        try { localStorage.setItem('admin_cached_categories', JSON.stringify(cats)); } catch {}
+        const catIds = cats.map((c) => Number(c.categoryId || c.category_id));
+        if (!catIds.includes(formCategoryId)) {
+          setFormCategoryId(catIds[0]);
+        }
+      }
       if (statData) setStats(statData);
     } catch (err: any) {
       console.warn('Metadata load notice:', err.message);
     } finally {
       setIsRefreshingMeta(false);
+      isMetaLoadingRef.current = false;
     }
   };
 
@@ -266,12 +329,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   }, [isAdminAuthenticated]);
 
   useEffect(() => {
-    if (isAdminAuthenticated) {
-      if (activeTab === 'users') {
-        loadUsers();
-      } else if (activeTab === 'brands_categories' || activeTab === 'import' || activeTab === 'products') {
-        loadMeta();
-      }
+    if (isAdminAuthenticated && activeTab === 'users' && usersList.length === 0) {
+      loadUsers();
     }
   }, [activeTab, isAdminAuthenticated]);
 
@@ -335,12 +394,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     reader.onload = () => {
       const base64 = reader.result as string;
       setFormImageUrl(base64);
+      setFormShades((prev) =>
+        prev.map((s) => ({
+          ...s,
+          imageUrl: (!s.imageUrl || s.imageUrl.includes('product_foundation_bottle')) ? base64 : s.imageUrl,
+        }))
+      );
       setNotification({ type: 'success', message: 'Photo loaded from device ready for catalog.' });
     };
     reader.readAsDataURL(file);
   };
 
-  // Add Product Submit
+  // Add Product Submit (Optimistic & fast)
   const handleCreateProductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim()) {
@@ -348,49 +413,49 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       return;
     }
 
-    try {
-      const created = await createProduct({
-        name: formName.trim(),
-        brandId: Number(formBrandId),
-        categoryId: Number(formCategoryId),
-        description: formDescription,
-        price: Number(formPrice),
-        currency: formCurrency,
-        imageUrl: formImageUrl,
-        skinTone: formShades[0]?.skinTone || formSkinTone,
-        undertone: formShades[0]?.undertone || formUndertone,
-        shadeName: formShades[0]?.shadeName || formShadeName,
-        country: formCountry,
-        isAvailable: formIsAvailable,
-        purchaseLink: formPurchaseLink.trim() || undefined,
-        sourceUrl: formPurchaseLink.trim() || undefined,
-        variants: formShades,
-      });
+    const payload = {
+      name: formName.trim(),
+      brandId: Number(formBrandId),
+      categoryId: Number(formCategoryId),
+      description: formDescription,
+      price: Number(formPrice),
+      currency: formCurrency,
+      imageUrl: formImageUrl,
+      skinTone: formShades[0]?.skinTone || formSkinTone,
+      undertone: formShades[0]?.undertone || formUndertone,
+      shadeName: formShades[0]?.shadeName || formShadeName,
+      country: formCountry,
+      isAvailable: formIsAvailable,
+      purchaseLink: formPurchaseLink.trim() || undefined,
+      sourceUrl: formPurchaseLink.trim() || undefined,
+      variants: formShades,
+    };
 
+    // Close modal and reset form immediately for instant response
+    setIsAddProductOpen(false);
+    resetProductForm();
+    setNotification({
+      type: 'success',
+      message: `Product "${payload.name}" saving to catalog...`,
+    });
+
+    try {
+      const created = await createProduct(payload);
       if (created) {
         setLocalProducts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
       }
-
       setNotification({
         type: 'success',
-        message: `Product "${formName}" with ${formShades.length} shades added to database successfully.`,
+        message: `Product "${payload.name}" with ${payload.variants.length} shades added to database successfully.`,
       });
-      setIsAddProductOpen(false);
-      resetProductForm();
-      if (onRefreshProducts) {
-        try {
-          await onRefreshProducts();
-        } catch (rfErr) {
-          console.warn('Silent refresh products notice:', rfErr);
-        }
-      }
+      if (onRefreshProducts) onRefreshProducts();
       loadMeta();
     } catch (err: any) {
       setNotification({ type: 'error', message: `Failed to create product: ${err.message}` });
     }
   };
 
-  // Edit Product Submit
+  // Edit Product Submit (Optimistic & fast)
   const handleUpdateProductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProduct) return;
@@ -401,24 +466,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         throw new Error('Invalid product identification number.');
       }
 
-      const updatedProductResult = await updateProduct(prodId, {
-        name: formName.trim(),
-        brandId: Number(formBrandId),
-        categoryId: Number(formCategoryId),
-        description: formDescription,
-        price: Number(formPrice),
-        currency: formCurrency,
-        imageUrl: formImageUrl,
-        skinTone: formShades[0]?.skinTone || formSkinTone,
-        undertone: formShades[0]?.undertone || formUndertone,
-        shadeName: formShades[0]?.shadeName || formShadeName,
-        purchaseLink: formPurchaseLink.trim() || undefined,
-        sourceUrl: formPurchaseLink.trim() || undefined,
-        officialUrl: formPurchaseLink.trim() || undefined,
-        variants: formShades,
-      });
+      // Propagate the updated formImageUrl to all shades unless they have an individual swatch
+      const resolvedShades = formShades.map((s) => ({
+        ...s,
+        imageUrl: formImageUrl || s.imageUrl,
+      }));
 
-      // Optimistically update localProducts
+      const matchedBrand = brands.find((b) => Number(b.brandId || b.brand_id) === Number(formBrandId));
+      const matchedCategory = categories.find((c) => Number(c.categoryId || c.category_id) === Number(formCategoryId));
+
+      // Optimistically update localProducts immediately (0ms lag)
       setLocalProducts((prev) =>
         prev.map((p) => {
           const currentId = Number(p.productId || String(p.id || '').replace('prod_', ''));
@@ -426,18 +483,22 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             return {
               ...p,
               name: formName.trim(),
+              brand: matchedBrand?.brandName || matchedBrand?.brand_name || p.brand,
+              brandId: Number(formBrandId),
+              category: matchedCategory?.categoryName || matchedCategory?.category_name || p.category,
+              categoryId: Number(formCategoryId),
               description: formDescription,
               price: Number(formPrice),
               currency: formCurrency,
               imageUrl: formImageUrl,
               image: formImageUrl,
-              shade: formShades[0]?.shadeName || formShadeName,
-              shadeName: formShades[0]?.shadeName || formShadeName,
-              skinTone: formShades[0]?.skinTone || formSkinTone,
-              undertone: formShades[0]?.undertone || formUndertone,
+              shade: resolvedShades[0]?.shadeName || formShadeName,
+              shadeName: resolvedShades[0]?.shadeName || formShadeName,
+              skinTone: resolvedShades[0]?.skinTone || formSkinTone,
+              undertone: resolvedShades[0]?.undertone || formUndertone,
               purchaseLink: formPurchaseLink.trim() || p.purchaseLink,
               sourceUrl: formPurchaseLink.trim() || p.sourceUrl,
-              variants: formShades.map((v, i) => ({
+              variants: resolvedShades.map((v, i) => ({
                 variantId: v.variantId || prodId + i,
                 productId: prodId,
                 shadeName: v.shadeName,
@@ -451,27 +512,40 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 isVerified: v.isVerified,
                 isActive: true,
               })),
-              variantCount: formShades.length,
-              hasVariants: formShades.length > 1,
+              variantCount: resolvedShades.length,
+              hasVariants: resolvedShades.length > 1,
             };
           }
           return p;
         })
       );
 
-      setNotification({
-        type: 'success',
-        message: `Product "${formName}" and ${formShades.length} shade(s) updated successfully in the database and website.`,
-      });
       setIsEditProductOpen(false);
       setSelectedProduct(null);
-      if (onRefreshProducts) {
-        try {
-          await onRefreshProducts();
-        } catch (rfErr) {
-          console.warn('Silent refresh products notice:', rfErr);
-        }
-      }
+      setNotification({
+        type: 'success',
+        message: `Product "${formName}" and ${resolvedShades.length} shade(s) updated successfully in the database and website.`,
+      });
+
+      // Background persist
+      await updateProduct(prodId, {
+        name: formName.trim(),
+        brandId: Number(formBrandId),
+        categoryId: Number(formCategoryId),
+        description: formDescription,
+        price: Number(formPrice),
+        currency: formCurrency,
+        imageUrl: formImageUrl,
+        skinTone: resolvedShades[0]?.skinTone || formSkinTone,
+        undertone: resolvedShades[0]?.undertone || formUndertone,
+        shadeName: resolvedShades[0]?.shadeName || formShadeName,
+        purchaseLink: formPurchaseLink.trim() || undefined,
+        sourceUrl: formPurchaseLink.trim() || undefined,
+        officialUrl: formPurchaseLink.trim() || undefined,
+        variants: resolvedShades,
+      });
+
+      if (onRefreshProducts) onRefreshProducts();
       loadMeta();
     } catch (err: any) {
       setNotification({ type: 'error', message: `Failed to update product: ${err.message}` });
@@ -483,7 +557,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setDeleteConfirmProduct(product);
   };
 
-  // Confirm Permanent Delete Action
+  // Confirm Permanent Delete Action (Optimistic & fast)
   const handleConfirmDeleteProduct = async () => {
     if (!deleteConfirmProduct) return;
     const product = deleteConfirmProduct;
@@ -494,25 +568,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       return;
     }
 
+    // Immediately remove from UI and close modal
+    setDeleteConfirmProduct(null);
+    setLocalProducts((prev) =>
+      prev.filter((p) => {
+        const currentId = Number(p.productId || String(p.id || '').replace('prod_', ''));
+        return currentId !== prodId && p.id !== product.id && p.id !== `prod_${prodId}`;
+      })
+    );
+    setNotification({
+      type: 'success',
+      message: `Product "${product.name}" was permanently removed from database, admin console, and storefront catalog.`,
+    });
+
     setIsDeleting(true);
     try {
       await deleteProduct(prodId);
-      // Immediately remove from local state
-      setLocalProducts((prev) =>
-        prev.filter((p) => {
-          const currentId = Number(p.productId || String(p.id || '').replace('prod_', ''));
-          return currentId !== prodId && p.id !== product.id && p.id !== `prod_${prodId}`;
-        })
-      );
-      setNotification({
-        type: 'success',
-        message: `Product "${product.name}" was permanently removed from database, admin console, and storefront catalog.`,
-      });
-      setDeleteConfirmProduct(null);
-      if (onRefreshProducts) await onRefreshProducts();
+      if (onRefreshProducts) onRefreshProducts();
       loadMeta();
     } catch (err: any) {
       setNotification({ type: 'error', message: `Failed to delete product: ${err.message}` });
+      setLocalProducts((prev) => [product, ...prev]);
     } finally {
       setIsDeleting(false);
     }
@@ -667,6 +743,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
   };
 
+  const handleConfirmDeleteBrand = async () => {
+    if (!brandToDelete) return;
+    setIsDeletingBrand(true);
+    try {
+      await deleteBrandApi(brandToDelete.id);
+      setBrands((prev) => prev.filter((b) => (b.brandId || b.brand_id) !== brandToDelete.id));
+      setNotification({
+        type: 'success',
+        message: `Brand "${brandToDelete.name}" deleted successfully from database.`,
+      });
+      setBrandToDelete(null);
+      await loadMeta();
+      if (onRefreshProducts) await onRefreshProducts();
+    } catch (err: any) {
+      setNotification({ type: 'error', message: `Failed to delete brand: ${err.message}` });
+    } finally {
+      setIsDeletingBrand(false);
+    }
+  };
+
   // Unified Product Importer: Step 1 - Fetch Preview
   const handleFetchPreview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -687,6 +783,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
       if (res?.data) {
         const item = res.data;
+
+        // Check if fetched brand matches an existing brand in database
+        const matchingBrand = brands.find(
+          (b) => (b.brandName || b.brand_name)?.toLowerCase() === item.brandName?.toLowerCase()
+        );
+        if (matchingBrand) {
+          item.brandName = matchingBrand.brandName || matchingBrand.brand_name;
+          setIsCustomBrandMode(false);
+          setCustomBrandInput('');
+        } else if (item.brandName && item.brandName.trim()) {
+          setIsCustomBrandMode(true);
+          setCustomBrandInput(item.brandName.trim());
+        } else if (brands.length > 0) {
+          item.brandName = brands[0].brandName || brands[0].brand_name;
+          setIsCustomBrandMode(false);
+          setCustomBrandInput('');
+        } else {
+          setIsCustomBrandMode(true);
+          setCustomBrandInput('Maybelline');
+        }
+
         // Check if fetched category matches an existing category in database
         const matchingCat = categories.find(
           (c) => (c.categoryName || c.category_name)?.toLowerCase() === item.categoryName?.toLowerCase()
@@ -717,10 +834,35 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
     setIsSavingImport(true);
     try {
+      const sanitizedImageUrl = importPreview.imageUrl?.trim() || null;
+      // Sync shades so they receive the genuine image URL instead of stale placeholders
+      const syncedShades = (importPreview.shades || []).map((s: any) => ({
+        ...s,
+        imageUrl: (!s.imageUrl || s.imageUrl.includes('product_foundation_bottle') || s.imageUrl.trim() === '')
+          ? sanitizedImageUrl || undefined
+          : s.imageUrl,
+      }));
+
+      const finalBrandName = isCustomBrandMode
+        ? (customBrandInput.trim() || importPreview.brandName || 'Maybelline')
+        : (importPreview.brandName || (brands[0]?.brandName || brands[0]?.brand_name) || 'Maybelline');
+
+      const finalCategoryName = isCustomCategoryMode
+        ? (customCategoryInput.trim() || importPreview.categoryName || 'Foundation')
+        : (importPreview.categoryName || (categories[0]?.categoryName || categories[0]?.category_name) || 'Foundation');
+
+      const payload = {
+        ...importPreview,
+        brandName: finalBrandName,
+        categoryName: finalCategoryName,
+        imageUrl: sanitizedImageUrl,
+        shades: syncedShades,
+      };
+
       const res = await importProductFromUrl({
         url: importPreview.sourceUrl || importUrlInput,
         autoSave: true,
-        customData: importPreview,
+        customData: payload,
       });
 
       setNotification({
@@ -752,6 +894,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setFormUndertone('Warm');
     setFormImageUrl('/src/assets/images/product_foundation_bottle_1791104563365.jpg');
     setFormPurchaseLink('https://shajgoj.com');
+    if (brands.length > 0) {
+      setFormBrandId(Number(brands[0].brandId || brands[0].brand_id || 1));
+    }
+    if (categories.length > 0) {
+      setFormCategoryId(Number(categories[0].categoryId || categories[0].category_id || 21));
+    }
     setFormShades([
       {
         shadeName: 'Natural Beige',
@@ -777,8 +925,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setFormSkinTone(p.skinTone || 'Medium');
     setFormUndertone(p.undertone || 'Warm');
     setFormShadeName(p.shade || p.shadeName || '');
-    setFormBrandId(p.brandId || 1);
-    setFormCategoryId(p.categoryId || 1);
+
+    const resolvedBrandId = p.brandId
+      ? Number(p.brandId)
+      : (brands.find((b) => (b.brandName || b.brand_name)?.toLowerCase() === p.brand?.toLowerCase())?.brandId
+         || brands.find((b) => (b.brandName || b.brand_name)?.toLowerCase() === p.brand?.toLowerCase())?.brand_id
+         || brands[0]?.brandId || brands[0]?.brand_id || 1);
+
+    const resolvedCategoryId = p.categoryId
+      ? Number(p.categoryId)
+      : (categories.find((c) => (c.categoryName || c.category_name)?.toLowerCase() === p.category?.toLowerCase())?.categoryId
+         || categories.find((c) => (c.categoryName || c.category_name)?.toLowerCase() === p.category?.toLowerCase())?.category_id
+         || categories[0]?.categoryId || categories[0]?.category_id || 21);
+
+    setFormBrandId(Number(resolvedBrandId));
+    setFormCategoryId(Number(resolvedCategoryId));
     setFormPurchaseLink(p.purchaseLink || p.sourceUrl || p.officialUrl || '');
 
     // Map existing variants if present, otherwise populate from parent product
@@ -896,7 +1057,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       setLocalProducts((prev) => prev.filter((p) => !selectedProductIds.includes(p.id)));
       setNotification({
         type: 'success',
-        message: `Successfully deleted ${selectedProductIds.length} products and their variants from SQLite database.`,
+        message: `Successfully deleted ${selectedProductIds.length} products and their variants from database.`,
       });
       setSelectedProductIds([]);
       setIsBulkDeleteModalOpen(false);
@@ -1075,7 +1236,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <span className="text-xs font-medium">Catalog Products</span>
             <Package className="w-4 h-4 text-amber-700" />
           </div>
-          <div className="text-2xl font-bold text-stone-900">{stats.totalProducts || products.length}</div>
+          <div className="text-2xl font-bold text-stone-900">
+            {stats.totalProducts !== undefined ? stats.totalProducts : localProducts.length}
+          </div>
           <div className="text-[11px] text-emerald-700 mt-0.5">Active & verified entries</div>
         </div>
 
@@ -1084,7 +1247,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <span className="text-xs font-medium">Brands</span>
             <Globe className="w-4 h-4 text-stone-600" />
           </div>
-          <div className="text-2xl font-bold text-stone-900">{brands.length || stats.totalBrands}</div>
+          <div className="text-2xl font-bold text-stone-900">
+            {brands.length || stats.totalBrands || 0}
+          </div>
           <div className="text-[11px] text-stone-500 mt-0.5">Verified beauty brands</div>
         </div>
 
@@ -1093,7 +1258,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <span className="text-xs font-medium">Categories</span>
             <Layers className="w-4 h-4 text-stone-600" />
           </div>
-          <div className="text-2xl font-bold text-stone-900">{categories.length || stats.totalCategories}</div>
+          <div className="text-2xl font-bold text-stone-900">
+            {categories.length || stats.totalCategories || 0}
+          </div>
           <div className="text-[11px] text-stone-500 mt-0.5">Cosmetic categories</div>
         </div>
 
@@ -1102,7 +1269,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <span className="text-xs font-medium">Registered Users</span>
             <Users className="w-4 h-4 text-stone-600" />
           </div>
-          <div className="text-2xl font-bold text-stone-900">{usersList.length || stats.totalUsers || 5}</div>
+          <div className="text-2xl font-bold text-stone-900">
+            {usersList.length || stats.totalUsers || 0}
+          </div>
           <div className="text-[11px] text-stone-500 mt-0.5">User accounts</div>
         </div>
       </div>
@@ -1156,6 +1325,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           <Users className="w-4 h-4" />
           <span>Registered Users</span>
         </button>
+
+        <button
+          onClick={() => setActiveTab('transactions')}
+          className={`pb-3 text-xs sm:text-sm font-semibold transition-colors border-b-2 cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+            activeTab === 'transactions'
+              ? 'border-[#E2136E] text-[#E2136E]'
+              : 'border-transparent text-stone-500 hover:text-stone-800'
+          }`}
+        >
+          <CreditCard className="w-4 h-4" />
+          <span>Transactions</span>
+        </button>
       </div>
 
       {/* ---------------------------------------------------- */}
@@ -1182,11 +1363,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 className="text-xs bg-white border border-stone-200 rounded-xl px-3 py-2.5 text-stone-800 focus:outline-none cursor-pointer"
               >
                 <option value="All">All Categories</option>
-                {categories.map((c) => (
-                  <option key={c.categoryId || c.category_id} value={c.categoryName || c.category_name}>
-                    {c.categoryName || c.category_name}
-                  </option>
-                ))}
+                {Array.from(
+                  new Set([
+                    ...categories.map((c) => c.categoryName || c.category_name),
+                    ...localProducts.map((p) => p.category).filter(Boolean),
+                  ])
+                )
+                  .filter(Boolean)
+                  .sort()
+                  .map((catName) => (
+                    <option key={catName} value={catName}>
+                      {catName}
+                    </option>
+                  ))}
               </select>
 
               {/* Sort by Dropdown: Latest Added Product vs Oldest Added Product */}
@@ -1346,12 +1535,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </td>
                         <td className="py-3 px-4 flex items-center gap-3">
                           <img
-                            src={p.imageUrl || p.image || '/src/assets/images/product_foundation_bottle_1791104563365.jpg'}
+                            src={p.imageUrl || p.image || '/images/product_foundation_bottle_1791104563365.jpg'}
                             alt={p.name}
-                            className="w-10 h-10 object-cover rounded-lg border border-stone-200 shrink-0"
+                            referrerPolicy="no-referrer"
+                            className="w-10 h-10 object-cover rounded-lg border border-stone-200 shrink-0 bg-stone-50"
                             onError={(e) => {
                               (e.target as HTMLImageElement).src =
-                                '/src/assets/images/product_foundation_bottle_1791104563365.jpg';
+                                'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=400&auto=format&fit=crop&q=80';
                             }}
                           />
                           <div className="font-semibold text-stone-900 max-w-[200px] truncate" title={p.name}>
@@ -1459,39 +1649,81 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-base font-semibold text-stone-950">Beauty Brands ({brands.length})</h2>
+                <h2 className="text-base font-semibold text-stone-950 flex items-center gap-2">
+                  <span>Beauty Brands ({brands.length})</span>
+                  {isRefreshingMeta && <RefreshCw className="w-3.5 h-3.5 animate-spin text-stone-500" />}
+                </h2>
                 <p className="text-xs text-stone-500">Verified manufacturer catalogs</p>
               </div>
-              <button
-                onClick={() => setIsAddBrandOpen(true)}
-                className="px-3 py-1.5 bg-stone-950 text-white rounded-xl text-xs font-semibold hover:bg-stone-800 cursor-pointer flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Brand</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={loadMeta}
+                  disabled={isRefreshingMeta}
+                  className="px-2.5 py-1.5 border border-stone-200 text-stone-700 bg-white rounded-xl text-xs font-semibold hover:bg-stone-50 cursor-pointer flex items-center gap-1.5 shadow-2xs disabled:opacity-50"
+                  title="Refresh brands from database"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingMeta ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+                <button
+                  onClick={() => setIsAddBrandOpen(true)}
+                  className="px-3 py-1.5 bg-stone-950 text-white rounded-xl text-xs font-semibold hover:bg-stone-800 cursor-pointer flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Brand</span>
+                </button>
+              </div>
             </div>
 
             <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden divide-y divide-stone-100 max-h-[500px] overflow-y-auto shadow-xs">
-              {brands.map((b) => (
-                <div key={b.brandId || b.brand_id} className="p-3.5 flex items-center justify-between text-xs">
-                  <div>
-                    <div className="font-semibold text-stone-900">{b.brandName || b.brand_name}</div>
-                    <div className="text-[11px] text-stone-500">
-                      Origin: {b.countryOrigin || b.country_origin || 'International'}
-                    </div>
-                  </div>
-                  {b.website && (
-                    <a
-                      href={b.website}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-stone-400 hover:text-stone-700 p-1"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  )}
+              {brands.length === 0 ? (
+                <div className="p-8 text-center text-xs text-stone-500">
+                  No brands found. Click "Add Brand" or import products to populate brands.
                 </div>
-              ))}
+              ) : (
+                brands.map((b) => {
+                  const bId = b.brandId || b.brand_id;
+                  const bName = b.brandName || b.brand_name;
+                  const count = b.productCount || b.product_count || 0;
+                  return (
+                    <div key={bId} className="p-3.5 text-xs flex items-center justify-between gap-3 hover:bg-stone-50/60 transition-colors">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-stone-900">{bName}</span>
+                          <span className="px-2 py-0.5 bg-stone-100 text-stone-600 rounded-full text-[10px] font-medium border border-stone-200">
+                            {count} products
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-stone-500 mt-0.5 truncate">
+                          Origin: {b.countryOrigin || b.country_origin || 'International'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {b.website && (
+                          <a
+                            href={b.website}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-stone-400 hover:text-stone-700 p-1.5 rounded-lg hover:bg-stone-100 transition-colors"
+                            title={`Visit ${bName} website`}
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setBrandToDelete({ id: bId, name: bName })}
+                          className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                          title={`Delete ${bName}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
 
@@ -1669,18 +1901,78 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       />
                     </div>
 
-                    {/* Brand Name */}
+                    {/* Brand Selection & Custom Brand Creation */}
                     <div>
-                      <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                        Brand
-                      </label>
-                      <input
-                        type="text"
-                        value={importPreview.brandName || ''}
-                        onChange={(e) => setImportPreview({ ...importPreview, brandName: e.target.value })}
-                        className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 font-medium text-stone-900"
-                        placeholder="Brand Name"
-                      />
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[11px] font-semibold text-stone-700">
+                          Brand Selection
+                        </label>
+                        {isCustomBrandMode ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCustomBrandMode(false);
+                              if (brands.length > 0) {
+                                const defaultBrand = brands[0].brandName || brands[0].brand_name;
+                                setImportPreview({ ...importPreview, brandName: defaultBrand });
+                              }
+                            }}
+                            className="text-[10px] text-amber-800 hover:underline font-semibold cursor-pointer"
+                          >
+                            ← Choose existing brand ({brands.length})
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCustomBrandMode(true);
+                              setCustomBrandInput(importPreview.brandName || '');
+                            }}
+                            className="text-[10px] text-amber-800 hover:underline font-semibold cursor-pointer"
+                          >
+                            + New Brand
+                          </button>
+                        )}
+                      </div>
+
+                      {isCustomBrandMode ? (
+                        <div className="space-y-1">
+                          <input
+                            type="text"
+                            value={customBrandInput}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCustomBrandInput(val);
+                              setImportPreview({ ...importPreview, brandName: val });
+                            }}
+                            className="w-full px-3 py-2 text-xs bg-amber-50/60 border border-amber-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 font-semibold text-amber-950"
+                            placeholder="Type brand name (e.g. Fenty Beauty, MAC, L'Oréal)"
+                          />
+                        </div>
+                      ) : (
+                        <select
+                          value={importPreview.brandName || ''}
+                          onChange={(e) => {
+                            if (e.target.value === '__NEW__') {
+                              setIsCustomBrandMode(true);
+                              setCustomBrandInput('');
+                            } else {
+                              setImportPreview({ ...importPreview, brandName: e.target.value });
+                            }
+                          }}
+                          className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 font-semibold text-stone-900 cursor-pointer"
+                        >
+                          {brands.map((b) => {
+                            const name = b.brandName || b.brand_name;
+                            return (
+                              <option key={b.brandId || b.brand_id || name} value={name}>
+                                {name} ({b.country || 'Global'})
+                              </option>
+                            );
+                          })}
+                          <option value="__NEW__">+ Add Custom / New Brand...</option>
+                        </select>
+                      )}
                     </div>
 
                     {/* Price & Currency */}
@@ -1801,9 +2093,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <img
                           src={importPreview.imageUrl}
                           alt={importPreview.productName}
+                          referrerPolicy="no-referrer"
                           className="w-14 h-14 object-cover rounded-xl border border-stone-200 shrink-0 bg-white shadow-2xs"
                           onError={(e) => {
-                            (e.target as HTMLElement).style.display = 'none';
+                            (e.target as HTMLImageElement).src =
+                              'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=400&auto=format&fit=crop&q=80';
                           }}
                         />
                       ) : (
@@ -1818,7 +2112,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="url"
                           value={importPreview.imageUrl || ''}
-                          onChange={(e) => setImportPreview({ ...importPreview, imageUrl: e.target.value })}
+                          onChange={(e) => {
+                            const newImg = e.target.value;
+                            setImportPreview({
+                              ...importPreview,
+                              imageUrl: newImg,
+                              shades: (importPreview.shades || []).map((s: any) => ({
+                                ...s,
+                                imageUrl: (!s.imageUrl || s.imageUrl.includes('product_foundation_bottle') || s.imageUrl === importPreview.imageUrl)
+                                  ? newImg
+                                  : s.imageUrl,
+                              })),
+                            });
+                          }}
                           className="w-full px-3 py-1.5 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-700 text-stone-700"
                           placeholder="https://..."
                         />
@@ -1838,6 +2144,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   }}
                   defaultSkinTone={importPreview.skinTone || 'Medium'}
                   defaultUndertone={importPreview.undertone || 'Warm'}
+                  defaultImageUrl={importPreview.imageUrl}
                 />
 
                 <div className="flex justify-end gap-3 pt-2">
@@ -1887,7 +2194,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </span>
               </div>
               <p className="text-xs text-stone-500 mt-0.5">
-                Live database user records stored in SQLite with calibrated complexions and roles.
+                Live database user records with calibrated complexions and roles.
               </p>
             </div>
 
@@ -2034,6 +2341,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       )}
 
       {/* ---------------------------------------------------- */}
+      {/* TAB 5: bKASH TRANSACTIONS & PLAN VERIFICATION */}
+      {/* ---------------------------------------------------- */}
+      {activeTab === 'transactions' && (
+        <AdminTransactionsTab
+          onNotify={(type, message) => setNotification({ type, message })}
+        />
+      )}
+
+      {/* ---------------------------------------------------- */}
       {/* MODAL: ADD PRODUCT */}
       {/* ---------------------------------------------------- */}
       {isAddProductOpen && (
@@ -2157,7 +2473,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <div className="w-20 h-20 rounded-xl border border-stone-200 bg-white flex items-center justify-center overflow-hidden shrink-0 relative group shadow-2xs">
                     {formImageUrl ? (
                       <>
-                        <img src={formImageUrl} alt="Preview" className="w-full h-full object-cover" />
+                        <img
+                          src={formImageUrl}
+                          alt="Preview"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src =
+                              'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=400&auto=format&fit=crop&q=80';
+                          }}
+                        />
                         <button
                           type="button"
                           onClick={() => setFormImageUrl('')}
@@ -2223,6 +2548,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 onChange={setFormShades}
                 defaultSkinTone={formSkinTone}
                 defaultUndertone={formUndertone}
+                defaultImageUrl={formImageUrl}
               />
 
               <div>
@@ -2288,6 +2614,44 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
+                  <label className="font-semibold text-stone-700">Brand *</label>
+                  <select
+                    value={formBrandId}
+                    onChange={(e) => setFormBrandId(Number(e.target.value))}
+                    className="w-full mt-1 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 focus:outline-none"
+                  >
+                    {brands.map((b) => {
+                      const bId = Number(b.brandId || b.brand_id);
+                      return (
+                        <option key={bId} value={bId}>
+                          {b.brandName || b.brand_name}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-stone-700">Category *</label>
+                  <select
+                    value={formCategoryId}
+                    onChange={(e) => setFormCategoryId(Number(e.target.value))}
+                    className="w-full mt-1 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 focus:outline-none"
+                  >
+                    {categories.map((c) => {
+                      const cId = Number(c.categoryId || c.category_id);
+                      return (
+                        <option key={cId} value={cId}>
+                          {c.categoryName || c.category_name}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
                   <label className="font-semibold text-stone-700">Price *</label>
                   <input
                     type="number"
@@ -2348,7 +2712,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <div className="w-20 h-20 rounded-xl border border-stone-200 bg-white flex items-center justify-center overflow-hidden shrink-0 relative group shadow-2xs">
                     {formImageUrl ? (
                       <>
-                        <img src={formImageUrl} alt="Preview" className="w-full h-full object-cover" />
+                        <img
+                          src={formImageUrl}
+                          alt="Preview"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src =
+                              'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=400&auto=format&fit=crop&q=80';
+                          }}
+                        />
                         <button
                           type="button"
                           onClick={() => setFormImageUrl('')}
@@ -2380,7 +2753,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <input
                       type="text"
                       value={formImageUrl.startsWith('data:') ? 'Photo loaded from your device (Base64 ready)' : formImageUrl}
-                      onChange={(e) => setFormImageUrl(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormImageUrl(val);
+                        setFormShades((prev) =>
+                          prev.map((s) => ({
+                            ...s,
+                            imageUrl: (!s.imageUrl || s.imageUrl.includes('product_foundation_bottle') || s.imageUrl === formImageUrl)
+                              ? val
+                              : s.imageUrl,
+                          }))
+                        );
+                      }}
                       placeholder="Or enter image URL (https://...)"
                       className="w-full border border-stone-300 bg-white rounded-xl px-3 py-1.5 text-xs text-stone-900 focus:outline-none"
                     />
@@ -2414,6 +2798,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 onChange={setFormShades}
                 defaultSkinTone={formSkinTone}
                 defaultUndertone={formUndertone}
+                defaultImageUrl={formImageUrl}
               />
 
               <div>
@@ -2723,6 +3108,65 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       )}
 
       {/* ---------------------------------------------------- */}
+      {/* MODAL: CONFIRM BRAND DELETION */}
+      {/* ---------------------------------------------------- */}
+      {brandToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 space-y-5 border border-stone-200 shadow-2xl animate-fadeIn">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0 border border-red-200">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-stone-950 font-serif-display">
+                  Delete Brand from Database?
+                </h3>
+                <p className="text-xs text-stone-600 leading-relaxed">
+                  Are you sure you want to remove <span className="font-semibold text-stone-900">"{brandToDelete.name}"</span>?
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-stone-50 rounded-2xl border border-stone-200 text-xs text-stone-600 space-y-1">
+              <div>Brand: <strong className="text-stone-900">{brandToDelete.name}</strong></div>
+              <div className="text-[11px] text-stone-500">
+                Any existing products assigned to this brand will remain intact in the database catalog.
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-stone-100">
+              <button
+                type="button"
+                disabled={isDeletingBrand}
+                onClick={() => setBrandToDelete(null)}
+                className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingBrand}
+                onClick={handleConfirmDeleteBrand}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+              >
+                {isDeletingBrand ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting Brand...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Yes, Delete Brand</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------------------------------------------------- */}
       {/* MODAL: CONFIRM PERMANENT DELETE */}
       {/* ---------------------------------------------------- */}
       {deleteConfirmProduct && (
@@ -2875,8 +3319,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
               <ul className="list-disc pl-5 space-y-0.5 text-stone-600">
                 <li>All user & administrator accounts and passwords</li>
-                <li>All 42 cosmetics brands and 16 categories</li>
-                <li>Customer skin analysis profiles and order history</li>
+                <li>All beauty brands and categories</li>
+                <li>Customer skin analysis profiles and subscription records</li>
               </ul>
             </div>
 
@@ -2927,7 +3371,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   Delete {selectedProductIds.length} Selected {selectedProductIds.length === 1 ? 'Product' : 'Products'}?
                 </h3>
                 <p className="text-xs text-stone-600 leading-relaxed">
-                  Are you sure you want to permanently delete {selectedProductIds.length} selected products? This will remove all their shade variants, HEX swatches, and availability records from the SQLite database.
+                  Are you sure you want to permanently delete {selectedProductIds.length} selected products? This will remove all their shade variants, HEX swatches, and availability records from the database.
                 </p>
               </div>
             </div>
@@ -2935,7 +3379,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl text-[11px] text-stone-700 space-y-1">
               <div className="font-semibold text-stone-900">This bulk operation will:</div>
               <ul className="list-disc pl-5 space-y-0.5 text-stone-600">
-                <li>Delete {selectedProductIds.length} product entries from SQLite `products`</li>
+                <li>Delete {selectedProductIds.length} product entries from database</li>
                 <li>Cascade deletion of all associated `product_variants` & `product_availability`</li>
                 <li>Remove references from customer favorites and recommendations</li>
               </ul>

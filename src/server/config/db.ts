@@ -178,26 +178,19 @@ function initEmbeddedDatabase(): DatabaseSync {
     if (!userCols.some((c: any) => c.name === 'password')) {
       db.exec("ALTER TABLE users ADD COLUMN password TEXT;");
     }
+    if (!userCols.some((c: any) => c.name === 'email_verification_expires_at')) {
+      db.exec("ALTER TABLE users ADD COLUMN email_verification_expires_at TIMESTAMP;");
+    }
+    if (!userCols.some((c: any) => c.name === 'auth_provider')) {
+      db.exec("ALTER TABLE users ADD COLUMN auth_provider TEXT DEFAULT 'email';");
+    }
+    if (!userCols.some((c: any) => c.name === 'google_sub')) {
+      db.exec("ALTER TABLE users ADD COLUMN google_sub TEXT;");
+    }
 
-    // Create orders and reviews tables for orders & product reviews
+    // Ensure legacy orders table is dropped and reviews/plan tables exist
     db.exec(`
-      CREATE TABLE IF NOT EXISTS orders (
-        order_id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER,
-        customer_name TEXT NOT NULL,
-        customer_phone TEXT NOT NULL,
-        delivery_address TEXT NOT NULL,
-        product_id INTEGER NOT NULL,
-        variant_id INTEGER,
-        product_name TEXT NOT NULL,
-        shade_name TEXT,
-        quantity INTEGER DEFAULT 1,
-        total_price REAL NOT NULL,
-        currency TEXT DEFAULT '৳',
-        payment_method TEXT DEFAULT 'Cash on Delivery',
-        status TEXT DEFAULT 'Confirmed',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
+      DROP TABLE IF EXISTS orders;
 
       CREATE TABLE IF NOT EXISTS reviews (
         review_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -212,12 +205,90 @@ function initEmbeddedDatabase(): DatabaseSync {
         is_verified BOOLEAN DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+
+      CREATE TABLE IF NOT EXISTS bkash_transactions (
+        bkash_tx_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        user_name TEXT,
+        user_email TEXT,
+        plan_code TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        bkash_merchant_number TEXT DEFAULT '01309142640',
+        sender_phone TEXT NOT NULL,
+        transaction_id TEXT NOT NULL UNIQUE,
+        screenshot_data TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        admin_note TEXT,
+        reviewed_by INTEGER,
+        reviewed_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS daily_usage_logs (
+        usage_log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        usage_date TEXT NOT NULL,
+        analysis_count INTEGER NOT NULL DEFAULT 0,
+        live_camera_count INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(user_id, usage_date)
+      );
+
+      CREATE TABLE IF NOT EXISTS user_notifications (
+        notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        transaction_id INTEGER,
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'info',
+        is_read BOOLEAN DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (transaction_id) REFERENCES bkash_transactions(bkash_tx_id) ON DELETE SET NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS transaction_messages (
+        message_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        transaction_row_id INTEGER NOT NULL,
+        sender_user_id INTEGER NOT NULL,
+        sender_role TEXT NOT NULL,
+        sender_name TEXT,
+        message TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (transaction_row_id) REFERENCES bkash_transactions(bkash_tx_id) ON DELETE CASCADE
+      );
     `);
 
-    // Default all users to verified and disable 2FA
+    const renamePkIfNeeded = (tableName: string, oldCol: string, newCol: string) => {
+      try {
+        const tCols = db.prepare(`PRAGMA table_info(${tableName})`).all() as any[];
+        if (tCols.some((c: any) => c.name === oldCol) && !tCols.some((c: any) => c.name === newCol)) {
+          db.exec(`ALTER TABLE ${tableName} RENAME COLUMN ${oldCol} TO ${newCol};`);
+        }
+      } catch {}
+    };
+    renamePkIfNeeded('bkash_transactions', 'id', 'bkash_tx_id');
+    renamePkIfNeeded('daily_usage_logs', 'id', 'usage_log_id');
+    renamePkIfNeeded('user_notifications', 'id', 'notification_id');
+    renamePkIfNeeded('transaction_messages', 'id', 'message_id');
+
+    if (!userCols.some((c: any) => c.name === 'plan_type')) {
+      db.exec("ALTER TABLE users ADD COLUMN plan_type TEXT DEFAULT 'normal';");
+    }
+    if (!userCols.some((c: any) => c.name === 'plan_started_at')) {
+      db.exec("ALTER TABLE users ADD COLUMN plan_started_at TIMESTAMP;");
+    }
+    if (!userCols.some((c: any) => c.name === 'plan_expires_at')) {
+      db.exec("ALTER TABLE users ADD COLUMN plan_expires_at TIMESTAMP;");
+    }
+    if (!userCols.some((c: any) => c.name === 'last_renewed_at')) {
+      db.exec("ALTER TABLE users ADD COLUMN last_renewed_at TIMESTAMP;");
+    }
+
+    // Ensure admin remains verified while preserving unverified state for pending signups
     try {
-      db.exec("UPDATE users SET is_email_verified = 1, two_factor_enabled = 0;");
-      db.exec("UPDATE users SET password_hash = '123456', role = 'admin' WHERE LOWER(email) = 'admin@gmail.com';");
+      db.exec("UPDATE users SET two_factor_enabled = 0;");
+      db.exec("UPDATE users SET is_email_verified = 1 WHERE LOWER(email) = 'admin@gmail.com' OR (is_email_verified IS NULL AND email_verification_code IS NULL);");
+      db.exec("UPDATE users SET password_hash = '123456', role = 'admin', is_email_verified = 1 WHERE LOWER(email) = 'admin@gmail.com';");
     } catch {}
   } catch (migErr: any) {
     console.warn('[Database Migration Notice]:', migErr.message);
@@ -250,8 +321,8 @@ export const pool = {
         let pgSql = sql;
 
         // Boolean condition & assignment normalizations for PostgreSQL compatibility
-        pgSql = pgSql.replace(/\b([a-zA-Z_0-9]+\.)?(is_active|is_verified|is_available|has_variants|two_factor_enabled|is_email_verified)\s*=\s*1\b/gi, '$1$2 = true');
-        pgSql = pgSql.replace(/\b([a-zA-Z_0-9]+\.)?(is_active|is_verified|is_available|has_variants|two_factor_enabled|is_email_verified)\s*=\s*0\b/gi, '$1$2 = false');
+        pgSql = pgSql.replace(/\b([a-zA-Z_0-9]+\.)?(is_active|is_verified|is_available|has_variants|two_factor_enabled|is_email_verified|is_read)\s*=\s*1\b/gi, '$1$2 = true');
+        pgSql = pgSql.replace(/\b([a-zA-Z_0-9]+\.)?(is_active|is_verified|is_available|has_variants|two_factor_enabled|is_email_verified|is_read)\s*=\s*0\b/gi, '$1$2 = false');
         pgSql = pgSql.replace(/,\s*1\s*,\s*1\s*\)/g, ', true, true)');
         pgSql = pgSql.replace(/,\s*1\s*\)/g, ', true)');
 
@@ -262,7 +333,7 @@ export const pool = {
         // Normalize parameter values for known boolean columns
         const cleanParams = (params || []).map((val, idx) => {
           const placeholder = `\\$${idx + 1}`;
-          const isBoolTarget = new RegExp(`(?:is_active|is_verified|is_available|has_variants|two_factor_enabled|is_email_verified)\\s*=\\s*${placeholder}\\b`, 'i').test(pgSql);
+          const isBoolTarget = new RegExp(`(?:is_active|is_verified|is_available|has_variants|two_factor_enabled|is_email_verified|is_read)\\s*=\\s*${placeholder}\\b`, 'i').test(pgSql);
           if (isBoolTarget && (val === 1 || val === 0 || val === '1' || val === '0')) {
             return Boolean(Number(val));
           }
@@ -279,8 +350,11 @@ export const pool = {
 
         if (trimmed.startsWith('INSERT') || trimmed.startsWith('REPLACE')) {
           const firstRow = res.rows[0] || {};
+          const numericId =
+            typeof firstRow.id === 'number' || (typeof firstRow.id === 'string' && /^\d+$/.test(firstRow.id))
+              ? Number(firstRow.id)
+              : null;
           const id =
-            firstRow.order_id ||
             firstRow.review_id ||
             firstRow.product_id ||
             firstRow.variant_id ||
@@ -289,8 +363,12 @@ export const pool = {
             firstRow.availability_id ||
             firstRow.analysis_id ||
             firstRow.favorite_id ||
+            firstRow.bkash_tx_id ||
+            firstRow.usage_log_id ||
+            firstRow.notification_id ||
+            firstRow.message_id ||
+            numericId ||
             firstRow.user_id ||
-            firstRow.id ||
             0;
           return [
             {

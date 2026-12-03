@@ -91,20 +91,6 @@ CREATE TABLE IF NOT EXISTS product_variants (
   FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS orders (
-  order_id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id INT NOT NULL,
-  order_number VARCHAR(100) NOT NULL UNIQUE,
-  total_amount DECIMAL(10,2) NOT NULL,
-  currency VARCHAR(10) DEFAULT '৳',
-  status VARCHAR(50) DEFAULT 'Delivered',
-  items_count INT DEFAULT 1,
-  items_summary TEXT NULL,
-  shipping_address VARCHAR(255) NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
 CREATE TABLE IF NOT EXISTS favorites (
   favorite_id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,

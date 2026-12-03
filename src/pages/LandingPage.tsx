@@ -6,13 +6,16 @@ interface LandingPageProps {
   onNavigateToLogin: () => void;
   onNavigateToSignUp: () => void;
   onNavigateToProducts: () => void;
+  onNavigateToHome?: () => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   onNavigateToLogin,
   onNavigateToSignUp,
   onNavigateToProducts,
+  onNavigateToHome,
 }) => {
+
   return (
     <div className="min-h-screen bg-[#FDF9F7] flex flex-col text-stone-900 selection:bg-[#FAD2E1]">
       {/* ---------------------------------------------------- */}
@@ -29,7 +32,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Right Navigation */}
-          <nav className="flex items-center gap-4 sm:gap-6">
+          <nav className="flex items-center gap-3 sm:gap-5">
             <button
               onClick={onNavigateToProducts}
               className="text-stone-700 hover:text-[#A8585D] font-medium text-xs sm:text-sm cursor-pointer transition-colors px-2 py-1"
@@ -38,13 +41,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </button>
             <button
               onClick={onNavigateToLogin}
-              className="bg-white border border-[#FFE5D9] hover:border-[#E5989B] text-stone-900 text-xs sm:text-sm font-semibold px-5 sm:px-6 py-2 rounded-full cursor-pointer transition-all shadow-2xs hover:bg-[#FFE5D9]/30"
+              className="bg-white border border-[#FFE5D9] hover:border-[#E5989B] text-stone-900 text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2 rounded-full cursor-pointer transition-all shadow-2xs hover:bg-[#FFE5D9]/30"
             >
               Login
             </button>
             <button
               onClick={onNavigateToSignUp}
-              className="bg-gradient-to-r from-[#E5989B] to-[#C97A7E] hover:from-[#C97A7E] hover:to-[#A8585D] text-white text-xs sm:text-sm font-semibold px-5 sm:px-6 py-2 rounded-full cursor-pointer transition-all shadow-xs"
+              className="bg-gradient-to-r from-[#E5989B] to-[#C97A7E] hover:from-[#C97A7E] hover:to-[#A8585D] text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2 rounded-full cursor-pointer transition-all shadow-xs"
             >
               Sign Up
             </button>
@@ -169,9 +172,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               {/* Swatch spectrum dots */}
               <div className="flex items-center gap-1.5 pt-0.5">
-                <span className="w-3.5 h-3.5 rounded-full bg-[#F5D7B4] border border-[#FFE5D9]" title="Fair Warm" />
-                <span className="w-3.5 h-3.5 rounded-full bg-[#E8C296] border border-[#FFE5D9]" title="Light Warm" />
-                <span className="w-3.5 h-3.5 rounded-full bg-[#CD9B74] border border-[#FFE5D9]" title="Medium Warm" />
+                <span className="w-3.5 h-3.5 rounded-full bg-[#FAD9C4] border border-[#FFE5D9]" title="Fair Warm" />
+                <span className="w-3.5 h-3.5 rounded-full bg-[#EDBF99] border border-[#FFE5D9]" title="Light Warm" />
+                <span className="w-3.5 h-3.5 rounded-full bg-[#CD9264] border border-[#FFE5D9]" title="Medium Warm" />
               </div>
 
               <div className="font-serif italic text-[11px] text-[#A8585D] pt-0.5">
@@ -184,7 +187,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="flex items-center gap-2.5 min-w-0">
                 {/* Thumbnail bottle/shade */}
                 <div className="w-8 h-10 rounded-md bg-[#FFE5D9]/40 border border-[#FFE5D9] flex items-center justify-center p-1 shrink-0 shadow-2xs">
-                  <div className="w-3.5 h-6 bg-[#CD9B74] rounded-xs opacity-90" />
+                  <div className="w-3.5 h-6 bg-[#CD9264] rounded-xs opacity-90" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-[9px] font-bold uppercase tracking-wider text-stone-400 truncate">

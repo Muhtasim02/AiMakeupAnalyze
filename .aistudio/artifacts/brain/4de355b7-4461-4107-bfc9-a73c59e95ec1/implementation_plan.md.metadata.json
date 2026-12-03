@@ -1,6 +1,0 @@
-{
-  "summary": "Implementation plan for:\n1. Purging all fake products and variants from the database while preserving users, categories, brands, and profiles.\n2. Updating the product importer to extract shade names, swatches, and hex codes accurately, leaving skin tone and undertone compatibility for Admin assignment.\n3. Enhancing the Admin Dashboard and Product Shades Manager to provide full control over shade hex codes, compatible skin tones, and undertones, with a filter for unassigned shades.\n4. Enforcing strict Admin-governed matching in the recommendation engine so only Admin-approved compatible products and shades appear for each user skin tone/undertone.",
-  "updatedAt": "2026-10-13T12:07:46.465230352Z",
-  "requestFeedback": true,
-  "userFacing": true
-}

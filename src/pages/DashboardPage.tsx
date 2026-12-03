@@ -13,13 +13,9 @@ import {
   Mail,
   CheckCircle2,
   AlertCircle,
-  RefreshCw,
-  ShoppingBag,
-  Package,
 } from 'lucide-react';
 import { Product, SkinAnalysisResult, UserProfile } from '../types';
 import { ProductCard } from '../components/ProductCard';
-import { fetchOrders } from '../services/api';
 
 interface DashboardPageProps {
   user: UserProfile;
@@ -46,30 +42,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onNavigate,
   onUpdateUser,
 }) => {
-  // Orders from Supabase database
-  const [orders, setOrders] = useState<any[]>([]);
-  const [ordersLoading, setOrdersLoading] = useState<boolean>(false);
   const isEmailVerified = (user as any).isEmailVerified ?? (user as any).is_email_verified ?? true;
   const is2FAEnabled = (user as any).twoFactorEnabled ?? (user as any).two_factor_enabled ?? false;
-
-  useEffect(() => {
-    let mounted = true;
-    async function loadOrders() {
-      setOrdersLoading(true);
-      try {
-        const data = await fetchOrders();
-        if (mounted) setOrders(data || []);
-      } catch (err) {
-        console.warn('Orders fetch:', err);
-      } finally {
-        if (mounted) setOrdersLoading(false);
-      }
-    }
-    loadOrders();
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
@@ -171,96 +145,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       </div>
 
-      {/* ---------------------------------------------------- */}
-      {/* 2. MY ORDERS & PURCHASES */}
-      {/* ---------------------------------------------------- */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#FFE5D9] shadow-sm space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#A8585D] uppercase tracking-wider bg-[#FAD2E1]/60 px-2.5 py-1 rounded-full mb-1 border border-[#FAD2E1]">
-              <ShoppingBag className="w-3.5 h-3.5 text-[#A8585D]" />
-              <span>Orders & Activity</span>
-            </div>
-            <h3 className="text-2xl font-serif-display font-bold text-stone-900">
-              My Orders & Purchases
-            </h3>
-            <p className="text-xs text-stone-500 mt-1">
-              Real-time records from your placed orders.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('products')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#A8585D] hover:underline cursor-pointer"
-          >
-            <span>Browse Products Catalog</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {ordersLoading ? (
-          <div className="py-8 text-center text-stone-500 space-y-2">
-            <RefreshCw className="w-5 h-5 animate-spin mx-auto text-[#E5989B]" />
-            <p className="text-xs">Loading orders...</p>
-          </div>
-        ) : orders.length === 0 ? (
-          <div className="p-8 rounded-2xl border border-[#FFE5D9] bg-[#FDF9F7] text-center space-y-3">
-            <Package className="w-8 h-8 text-[#B5838D] mx-auto" />
-            <div className="space-y-1">
-              <h4 className="text-sm font-bold text-stone-900">No Orders Placed Yet</h4>
-              <p className="text-xs text-stone-500 max-w-sm mx-auto">
-                Visit any product's View page to select your shade, place a direct order, or leave a verified customer review.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('products')}
-              className="px-4 py-2 bg-gradient-to-r from-[#E5989B] via-[#C97A7E] to-[#FFB4A2] hover:opacity-95 text-white text-xs font-semibold uppercase tracking-wider rounded-xl transition-all shadow-md cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>Explore Beauty Catalog</span>
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {orders.map((order: any) => (
-              <div
-                key={order.orderId || order.order_id || `${order.product_name}-${order.created_at}`}
-                className="p-4 sm:p-5 rounded-2xl border border-[#FFE5D9] bg-white hover:border-[#E5989B]/50 transition-all shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-xs sm:text-sm text-stone-900">
-                      {order.productName || order.product_name}
-                    </span>
-                    <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                      {order.status || 'Confirmed'}
-                    </span>
-                  </div>
-                  <div className="text-xs text-stone-500">
-                    Shade: <strong className="text-stone-800">{order.shadeName || order.shade_name || 'Selected Shade'}</strong> · Qty: {order.quantity || 1}
-                  </div>
-                  <div className="text-[11px] text-stone-400">
-                    Recipient: {order.customerName || order.customer_name} ({order.customerPhone || order.customer_phone}) · {order.deliveryAddress || order.delivery_address}
-                  </div>
-                </div>
-
-                <div className="text-left sm:text-right shrink-0">
-                  <div className="text-sm font-bold font-mono-nums text-stone-900">
-                    {order.currency || '৳'}{Number(order.totalPrice || order.total_price || 0).toLocaleString()}
-                  </div>
-                  <div className="text-[11px] text-stone-400 font-mono">
-                    Ref: #{order.orderId || order.order_id} · {order.paymentMethod || order.payment_method || 'COD'}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* 3. Recent Analysis Card */}
+      {/* 2. Recent Analysis Card */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#FFE5D9] shadow-sm space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>

@@ -37,4 +37,24 @@ export class BrandController {
       });
     }
   }
+
+  static async deleteBrand(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      if (!id) {
+        return res.status(400).json({ success: false, error: 'Brand ID is required.' });
+      }
+      const result = await BrandService.deleteBrand(id);
+      return res.json({
+        success: true,
+        message: 'Brand deleted successfully.',
+        data: result,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: `Failed to delete brand: ${err.message}`,
+      });
+    }
+  }
 }

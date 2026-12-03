@@ -1,8 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Heart, Scale, ExternalLink, CheckCircle2, XCircle, Check, Palette, X, ChevronDown, Eye } from 'lucide-react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Heart, Scale, ExternalLink, CheckCircle2, XCircle, Check, Palette, X, Star } from 'lucide-react';
 import { Product, ProductVariant } from '../types';
 import { ProductImage } from './ProductImage';
-import { getSwatchHex } from '../utils/productUtils';
+import {
+  getSwatchHex,
+  getPrioritizedMatchingVariants,
+  getNormalizedHex,
+  PrioritizedVariantMatch,
+} from '../utils/productUtils';
 
 interface ProductCardProps {
   product: Product;
@@ -10,7 +15,12 @@ interface ProductCardProps {
   isInCompare: boolean;
   onToggleFavorite: (productId: string) => void;
   onToggleCompare: (productId: string) => void;
-  onSelectProduct: (productId: string) => void;
+  onSelectProduct: (productId: string, shadeName?: string) => void;
+  recommendationContext?: {
+    skinTone: string;
+    undertone: string;
+    userHex?: string;
+  };
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
@@ -20,6 +30,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onToggleFavorite,
   onToggleCompare,
   onSelectProduct,
+  recommendationContext,
 }) => {
   // Variants and active shade state
   const variants: ProductVariant[] = product.variants && product.variants.length > 0
@@ -54,78 +65,159 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       const pTone = p.skinTone.toLowerCase();
       const pUnder = p.undertone && p.undertone !== 'Unknown' && p.undertone !== 'All' ? p.undertone.toLowerCase() : null;
 
-      const exactVerified = vars.find(
-        (v) =>
-          v.isVerified &&
-          (v.skinTone?.toLowerCase() === pTone || v.skinTone?.toLowerCase() === 'universal') &&
-          (!pUnder || v.undertone?.toLowerCase() === pUnder || v.undertone?.toLowerCase() === 'neutral' || v.undertone?.toLowerCase() === 'universal' || pUnder === 'neutral')
-      );
+      const matchTone = (t?: string | null) => {
+        if (!t) return false;
+        const low = t.toLowerCase();
+        return low.includes(pTone) || low.includes('universal');
+      };
+
+      const matchUnder = (u?: string | null) => {
+        if (!pUnder) return true;
+        if (!u) return false;
+        const low = u.toLowerCase();
+        return low.includes(pUnder) || low.includes('universal') || low.includes('neutral') || pUnder === 'neutral';
+      };
+
+      const exactVerified = vars.find((v) => v.isVerified && matchTone(v.skinTone) && matchUnder(v.undertone));
       if (exactVerified) return exactVerified;
 
-      const anyVerifiedTone = vars.find(
-        (v) => v.isVerified && (v.skinTone?.toLowerCase() === pTone || v.skinTone?.toLowerCase() === 'universal')
-      );
+      const anyVerifiedTone = vars.find((v) => v.isVerified && matchTone(v.skinTone));
       if (anyVerifiedTone) return anyVerifiedTone;
 
-      const anyToneMatch = vars.find(
-        (v) => v.skinTone?.toLowerCase() === pTone || v.skinTone?.toLowerCase() === 'universal'
-      );
+      const anyToneMatch = vars.find((v) => matchTone(v.skinTone));
       if (anyToneMatch) return anyToneMatch;
     }
 
     return vars[0];
   };
 
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant>(() => getMatchingVariant(product, variants));
+  const isRecommendationMode = Boolean(recommendationContext);
+
+  const prioritizedMatches = useMemo<PrioritizedVariantMatch[]>(() => {
+    if (!recommendationContext) return [];
+    const matches = getPrioritizedMatchingVariants(
+      product,
+      recommendationContext.skinTone,
+      recommendationContext.undertone,
+      recommendationContext.userHex
+    );
+    if (matches.length > 0) return matches;
+
+    const fallbackVar = variants[0];
+    return [
+      {
+        variant: fallbackVar,
+        tier: 3,
+        tierLabel: 'Universal Shade',
+        resolvedHex: getNormalizedHex(
+          fallbackVar.swatchHex || product.shadeHex,
+          fallbackVar.skinTone,
+          fallbackVar.undertone,
+          fallbackVar.shadeName
+        ),
+      },
+    ];
+  }, [
+    product,
+    variants,
+    recommendationContext?.skinTone,
+    recommendationContext?.undertone,
+    recommendationContext?.userHex,
+  ]);
+
+  const topMatchingShades = useMemo(() => prioritizedMatches.slice(0, 5), [prioritizedMatches]);
+  const extraMatchingShades = useMemo(() => prioritizedMatches.slice(5), [prioritizedMatches]);
+
+  const [selectedVariant, setSelectedVariant] = useState<ProductVariant>(() =>
+    isRecommendationMode && prioritizedMatches[0]
+      ? prioritizedMatches[0].variant
+      : getMatchingVariant(product, variants)
+  );
   const [isShadeMenuOpen, setIsShadeMenuOpen] = useState(false);
+  const [isExtraShadesOpen, setIsExtraShadesOpen] = useState(false);
   const [hasClickedShade, setHasClickedShade] = useState(false);
   const shadeMenuRef = useRef<HTMLDivElement>(null);
+  const extraShadesRef = useRef<HTMLDivElement>(null);
 
-  // Sync when product or matching shade changes
+  // Sync when product or matching profile changes
   useEffect(() => {
-    if (variants.length > 0) {
+    if (isRecommendationMode && prioritizedMatches.length > 0) {
+      setSelectedVariant(prioritizedMatches[0].variant);
+      setHasClickedShade(false);
+      setIsExtraShadesOpen(false);
+    } else if (variants.length > 0) {
       setSelectedVariant(getMatchingVariant(product, variants));
     }
-  }, [product.id, product.shade, product.shadeName, product.skinTone, product.undertone]);
+  }, [
+    product.id,
+    product.shade,
+    product.shadeName,
+    product.skinTone,
+    product.undertone,
+    isRecommendationMode,
+    recommendationContext?.skinTone,
+    recommendationContext?.undertone,
+  ]);
 
-  // Close menu when clicking outside
+  // Close menus when clicking outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (shadeMenuRef.current && !shadeMenuRef.current.contains(event.target as Node)) {
         setIsShadeMenuOpen(false);
       }
+      if (extraShadesRef.current && !extraShadesRef.current.contains(event.target as Node)) {
+        setIsExtraShadesOpen(false);
+      }
     }
-    if (isShadeMenuOpen) {
+    if (isShadeMenuOpen || isExtraShadesOpen) {
       document.addEventListener('mousedown', handleClickOutside);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [isShadeMenuOpen]);
+  }, [isShadeMenuOpen, isExtraShadesOpen]);
+
+  const isPlaceholderImage = (url?: string | null): boolean => {
+    if (!url || typeof url !== 'string') return true;
+    const lower = url.toLowerCase().trim();
+    return (
+      lower === '' ||
+      lower.includes('product_foundation_bottle') ||
+      lower.includes('placeholder') ||
+      lower.includes('blank.gif') ||
+      lower.includes('pixel.gif')
+    );
+  };
 
   const activeShadeName = selectedVariant?.shadeName || product.shade || product.shadeName || 'Natural Shade';
   const activeSkinTone = selectedVariant?.skinTone || product.skinTone || 'Medium';
   const activeUndertone = selectedVariant?.undertone || product.undertone || 'Warm';
   const activeShadeHex = selectedVariant?.swatchHex || product.shadeHex || getSwatchHex(activeSkinTone, activeUndertone, activeShadeName);
-  const activeImage = selectedVariant?.imageUrl || product.imageUrl || product.image;
+  
+  const variantImg = selectedVariant?.imageUrl;
+  const productImg = product.imageUrl || product.image;
+  const hasCustomVariantImg = variantImg && !isPlaceholderImage(variantImg) && variantImg !== productImg && hasClickedShade;
+  const activeImage = hasCustomVariantImg ? variantImg : (!isPlaceholderImage(productImg) ? productImg : (!isPlaceholderImage(variantImg) ? variantImg : productImg || variantImg));
+  
   const activePurchaseLink = selectedVariant?.purchaseLink || product.purchaseLink || product.sourceUrl || product.officialUrl;
 
   const isAvailable = product.isAvailableInCountry ?? (product.availability?.includes('Available in') || product.availability === 'In Stock');
-  const countryName = product.country || 'Bangladesh';
-  const displayAvailability = isAvailable
-    ? `Available in ${countryName}`
-    : `Not currently available in ${countryName}`;
+  const displayAvailability = isAvailable ? 'In Stock' : 'Out of Stock';
+
+  const reviewsCount = Number(product.reviewsCount || 0);
+  const rating = reviewsCount > 0 && product.rating ? Number(product.rating) : 0;
 
   const handleSelectShade = (v: ProductVariant, e: React.MouseEvent) => {
     e.stopPropagation();
     setSelectedVariant(v);
     setHasClickedShade(true);
     setIsShadeMenuOpen(false);
+    setIsExtraShadesOpen(false);
   };
 
   return (
     <div
-      onClick={() => onSelectProduct(product.id)}
+      onClick={() => onSelectProduct(product.id, isRecommendationMode ? activeShadeName : undefined)}
       className="group relative flex flex-col bg-white rounded-2xl border border-[#FFE5D9] overflow-visible shadow-xs hover:shadow-md hover:border-[#E5989B]/70 transition-all duration-300 cursor-pointer"
     >
       
@@ -195,7 +287,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {/* Product Title */}
           <h3
             className="text-sm font-semibold text-stone-900 group-hover:text-[#A8585D] transition-colors line-clamp-2 leading-snug"
-            title={`${product.name} (Click to open order and review page)`}
+            title={`${product.name} (Click to view shades and reviews)`}
           >
             {product.name}
           </h3>
@@ -209,6 +301,137 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             </div>
           )}
 
+          {/* Recommendation mode: All Matching Shades rendered as Round Hex Boxes (Top 5 + Extra Box) */}
+          {isRecommendationMode && prioritizedMatches.length > 0 && (
+            <div
+              className="mt-3 pt-2.5 border-t border-[#FFE5D9]/60 space-y-2 relative"
+              ref={extraShadesRef}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold uppercase tracking-wider text-stone-500">
+                  Matching Shades ({prioritizedMatches.length})
+                </span>
+                <span className="font-mono-nums text-stone-500">
+                  {hasClickedShade ? activeShadeHex.toUpperCase() : 'Tap shade to inspect'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {topMatchingShades.map((match) => {
+                  const isSelected = selectedVariant?.shadeName === match.variant.shadeName;
+                  return (
+                    <button
+                      key={`${match.variant.variantId || match.variant.productId}-${match.variant.shadeName}`}
+                      type="button"
+                      onClick={(e) => handleSelectShade(match.variant, e)}
+                      title={`${match.variant.shadeName} · ${match.resolvedHex} (${match.tierLabel})`}
+                      aria-label={`Select shade ${match.variant.shadeName} (${match.resolvedHex})`}
+                      className={`w-7 h-7 rounded-full border transition-all cursor-pointer relative shrink-0 ${
+                        isSelected
+                          ? 'ring-2 ring-[#A8585D] ring-offset-2 border-stone-900/30 scale-105 shadow-xs'
+                          : 'border-black/20 hover:scale-105 hover:border-[#A8585D]'
+                      }`}
+                      style={{ backgroundColor: match.resolvedHex }}
+                    />
+                  );
+                })}
+
+                {extraMatchingShades.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsExtraShadesOpen((prev) => !prev);
+                    }}
+                    title={`View ${extraMatchingShades.length} more matching shades`}
+                    aria-label={`View ${extraMatchingShades.length} more matching shades`}
+                    className={`h-7 min-w-[28px] px-2 rounded-full border text-[11px] font-bold font-mono-nums transition-all cursor-pointer flex items-center justify-center shrink-0 ${
+                      isExtraShadesOpen || extraMatchingShades.some((m) => m.variant.shadeName === selectedVariant?.shadeName)
+                        ? 'bg-[#241B1D] text-white border-[#241B1D] shadow-xs'
+                        : 'bg-[#FDF9F7] text-[#A8585D] border-[#E5989B]/60 hover:bg-[#FFE5D9]/50'
+                    }`}
+                  >
+                    +{extraMatchingShades.length}
+                  </button>
+                )}
+              </div>
+
+              {/* Clicked shade name reveal */}
+              {hasClickedShade && (
+                <div className="text-xs text-stone-800 flex items-center justify-between gap-2 pt-0.5 animate-fadeIn">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                      style={{ backgroundColor: activeShadeHex }}
+                    />
+                    <span className="font-semibold text-stone-900 truncate">{activeShadeName}</span>
+                  </div>
+                  <span className="text-[10px] font-medium text-[#A8585D] shrink-0">
+                    {prioritizedMatches.find((m) => m.variant.shadeName === activeShadeName)?.tierLabel || `${activeSkinTone} · ${activeUndertone}`}
+                  </span>
+                </div>
+              )}
+
+              {/* Extra shades popover when >5 matching shades */}
+              {isExtraShadesOpen && extraMatchingShades.length > 0 && (
+                <div
+                  className="absolute bottom-full left-0 right-0 mb-2 bg-white rounded-2xl border border-[#FFE5D9] shadow-xl p-3 z-50 animate-fadeIn"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#FFE5D9]">
+                    <span className="text-xs font-bold text-stone-900">
+                      Other Matching Shades ({extraMatchingShades.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsExtraShadesOpen(false);
+                      }}
+                      className="p-1 text-stone-400 hover:text-stone-700 rounded-lg cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                    {extraMatchingShades.map((match) => {
+                      const isSelected = selectedVariant?.shadeName === match.variant.shadeName;
+                      return (
+                        <button
+                          key={`${match.variant.variantId || match.variant.productId}-${match.variant.shadeName}`}
+                          type="button"
+                          onClick={(e) => handleSelectShade(match.variant, e)}
+                          className={`w-full text-left p-1.5 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-gradient-to-r from-[#E5989B] to-[#C97A7E] text-white font-medium shadow-2xs'
+                              : 'hover:bg-[#FFE5D9]/40 text-stone-800'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-5 h-5 rounded-full border border-black/20 shrink-0"
+                              style={{ backgroundColor: match.resolvedHex }}
+                            />
+                            <div className="truncate">
+                              <div className="font-semibold truncate text-[11px] leading-tight">
+                                {match.variant.shadeName}
+                              </div>
+                              <div className={`text-[10px] ${isSelected ? 'text-[#FFE5D9]' : 'text-stone-500'}`}>
+                                {match.resolvedHex} · {match.tierLabel}
+                              </div>
+                            </div>
+                          </div>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Recommendation Reason snippet */}
           {product.reason && (
             <p className="text-[11px] text-stone-600 mt-2 line-clamp-2 bg-[#FDF9F7] p-2 rounded-lg border border-[#FFE5D9]/70 leading-relaxed">
@@ -217,29 +440,45 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
         </div>
 
-        {/* Footer Area: Price, Availability, Shade Swatch Selector, Love/Favorite, Store Link */}
+        {/* Footer Area: Rating on up of Price, Availability, Shade Swatch Selector, Love/Favorite, Store Link */}
         <div className="pt-3 border-t border-[#FFE5D9]/60 flex items-center justify-between gap-2 relative">
           <div>
+            {/* Review Rating (on up of price) - Only shown when people add reviews */}
+            {reviewsCount > 0 && (
+              <div className="flex items-center gap-1.5 mb-1">
+                <div className="flex items-center text-amber-500">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                </div>
+                <span className="font-bold text-stone-900 text-xs font-mono-nums leading-none">
+                  {rating.toFixed(1)}
+                </span>
+                <span className="text-[11px] text-stone-500 font-mono-nums leading-none">
+                  ({reviewsCount})
+                </span>
+              </div>
+            )}
+
             <div className="text-base font-semibold text-stone-950 font-mono-nums">
               {product.currency}{(product.price || 0).toLocaleString()}
             </div>
             
             <div className={`text-[11px] font-medium flex items-center gap-1 mt-0.5 ${
-              isAvailable ? 'text-emerald-700' : 'text-amber-800'
+              isAvailable ? 'text-emerald-700' : 'text-rose-700'
             }`}>
               {isAvailable ? (
                 <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
               ) : (
-                <XCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                <XCircle className="w-3 h-3 text-rose-600 shrink-0" />
               )}
-              <span className="truncate max-w-[110px] sm:max-w-[130px]">{displayAvailability}</span>
+              <span className="truncate max-w-[110px] sm:max-w-[130px] font-medium">{displayAvailability}</span>
             </div>
           </div>
 
-          {/* Action Row: Shade Swatch Selector (shade part), Love Icon (love part), Store Button (store part) */}
+          {/* Action Row: Shade Swatch Selector (normal mode only), Love Icon (love part), Store Button (store part) */}
           <div className="flex items-center gap-2 shrink-0" ref={shadeMenuRef}>
             
-            {/* ROUND SHADE SELECTOR (Shade part: stops propagation and reveals undertone/skin tone) */}
+            {/* ROUND SHADE SELECTOR (Normal catalog view keeps single round box) */}
+            {!isRecommendationMode && (
             <div className="relative">
               <button
                 type="button"
@@ -333,6 +572,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 </div>
               )}
             </div>
+            )}
 
             {/* ADD TO FAVORITES / LOVE ICON (Love part: stops propagation) */}
             <button

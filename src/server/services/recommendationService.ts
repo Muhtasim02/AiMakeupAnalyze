@@ -59,6 +59,64 @@ export interface ScoredProduct {
 
 const TONE_HIERARCHY = ['Very Fair', 'Fair', 'Light', 'Medium', 'Tan', 'Deep'];
 
+export function parseToneTokens(val?: string | null): string[] {
+  if (!val) return [];
+  return val
+    .toLowerCase()
+    .split(/[,/|;&+]|\band\b/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function matchSkinToneTokens(prodTone: string | null | undefined, userTone: string): {
+  isMatch: boolean;
+  isExact: boolean;
+  isAdjacent: boolean;
+  score: number;
+} {
+  const tokens = parseToneTokens(prodTone);
+  if (tokens.length === 0) {
+    return { isMatch: false, isExact: false, isAdjacent: false, score: 10 };
+  }
+  const uLower = userTone.toLowerCase().trim();
+  if (tokens.includes('universal') || tokens.includes('all') || tokens.includes(uLower)) {
+    return { isMatch: true, isExact: true, isAdjacent: false, score: 40 };
+  }
+
+  // Check adjacent tone
+  const uIdx = TONE_HIERARCHY.findIndex(t => t.toLowerCase() === uLower);
+  for (const token of tokens) {
+    const tIdx = TONE_HIERARCHY.findIndex(t => t.toLowerCase() === token);
+    if (uIdx !== -1 && tIdx !== -1 && Math.abs(uIdx - tIdx) === 1) {
+      return { isMatch: true, isExact: false, isAdjacent: true, score: 26 };
+    }
+  }
+
+  return { isMatch: false, isExact: false, isAdjacent: false, score: 0 };
+}
+
+export function matchUndertoneTokens(prodUnder: string | null | undefined, userUnder: string): {
+  isMatch: boolean;
+  isExact: boolean;
+  score: number;
+} {
+  const tokens = parseToneTokens(prodUnder);
+  const uLower = userUnder.toLowerCase().trim();
+  if (tokens.length === 0 || uLower === 'all') {
+    return { isMatch: true, isExact: false, score: 18 };
+  }
+  if (tokens.includes('universal') || tokens.includes('all') || tokens.includes(uLower)) {
+    return { isMatch: true, isExact: true, score: 25 };
+  }
+  if (uLower === 'neutral' || tokens.includes('neutral')) {
+    return { isMatch: true, isExact: false, score: 20 };
+  }
+  if ((uLower === 'warm' && tokens.includes('olive')) || (uLower === 'olive' && tokens.includes('warm'))) {
+    return { isMatch: true, isExact: false, score: 18 };
+  }
+  return { isMatch: false, isExact: false, score: 0 };
+}
+
 export class RecommendationService {
   /**
    * Evaluates budget fit
@@ -81,63 +139,39 @@ export class RecommendationService {
     userTone: string,
     userUndertone: string,
     userBudget: number,
-    userCountry: string
+    userCountry?: string
   ): ScoreResult {
     const prodTone = product.skin_tone || '';
     const prodUndertone = product.undertone || '';
     const isAvail = Boolean(product.is_available === 1 || product.is_available === true);
     const price = Number(product.local_price || product.price || 0);
 
-    let toneScore = 0;
-    let undertoneScore = 0;
     const reasons: string[] = [];
+    const toneMatch = matchSkinToneTokens(prodTone, userTone);
+    const underMatch = matchUndertoneTokens(prodUndertone, userUndertone);
+    const toneScore = toneMatch.score;
+    const undertoneScore = underMatch.score;
 
-    // Tone scoring (max 40)
-    if (prodTone) {
-      if (prodTone.toLowerCase() === userTone.toLowerCase()) {
-        toneScore = 40;
-        reasons.push(`matches your ${userTone.toLowerCase()} skin tone`);
-      } else {
-        const uIdx = TONE_HIERARCHY.findIndex(t => t.toLowerCase() === userTone.toLowerCase());
-        const pIdx = TONE_HIERARCHY.findIndex(t => t.toLowerCase() === prodTone.toLowerCase());
-        if (uIdx !== -1 && pIdx !== -1 && Math.abs(uIdx - pIdx) === 1) {
-          toneScore = 24;
-          reasons.push(`is a compatible shade adjacent to your ${userTone.toLowerCase()} depth`);
-        } else {
-          toneScore = 0;
-        }
-      }
+    if (toneMatch.isExact) {
+      reasons.push(`matches your ${userTone.toLowerCase()} skin tone`);
+    } else if (toneMatch.isAdjacent) {
+      reasons.push(`is a compatible shade adjacent to your ${userTone.toLowerCase()} depth`);
     } else {
-      toneScore = 0;
       reasons.push(`shade depth suitability is unverified`);
     }
 
-    // Undertone scoring (max 25)
-    if (prodUndertone) {
-      if (prodUndertone.toLowerCase() === userUndertone.toLowerCase()) {
-        undertoneScore = 25;
-        reasons.push(`harmonizes with your ${userUndertone.toLowerCase()} undertone`);
-      } else if (
-        userUndertone.toLowerCase() === 'neutral' ||
-        prodUndertone.toLowerCase() === 'neutral' ||
-        (userUndertone.toLowerCase() === 'warm' && prodUndertone.toLowerCase() === 'olive') ||
-        (userUndertone.toLowerCase() === 'olive' && prodUndertone.toLowerCase() === 'warm')
-      ) {
-        undertoneScore = 16;
-        reasons.push(`provides balanced undertone neutrality`);
-      } else {
-        undertoneScore = 0;
-      }
-    } else {
-      undertoneScore = 0;
+    if (underMatch.isExact) {
+      reasons.push(`harmonizes with your ${userUndertone.toLowerCase()} undertone`);
+    } else if (underMatch.isMatch) {
+      reasons.push(`provides balanced undertone neutrality`);
     }
 
     // Budget & Availability
     const { score: budgetScore, category: budgetCategory } = this.scoreBudget(price, userBudget);
-    const countryScore = isAvail ? 10 : 0;
+    const countryScore = userCountry ? (isAvail ? 10 : 0) : 10;
     const categoryPrefScore = 10;
 
-    if (isAvail) reasons.push(`is available in ${userCountry}`);
+    if (isAvail) reasons.push(userCountry ? `is available in ${userCountry}` : 'is in stock and ready to order');
     if (budgetScore === 15) reasons.push(`falls comfortably within your budget`);
 
     const total = Math.min(100, toneScore + undertoneScore + budgetScore + countryScore + categoryPrefScore);
@@ -167,57 +201,34 @@ export class RecommendationService {
     userTone: string,
     userUndertone: string,
     userBudget: number,
-    userCountry: string
+    userCountry?: string
   ): ScoreResult {
     const prodTone = product.skin_tone || '';
     const prodUndertone = product.undertone || '';
     const isAvail = Boolean(product.is_available === 1 || product.is_available === true);
     const price = Number(product.local_price || product.price || 0);
 
-    let toneScore = 0;
-    let undertoneScore = 0;
     const reasons: string[] = [];
+    const toneMatch = matchSkinToneTokens(prodTone, userTone);
+    const underMatch = matchUndertoneTokens(prodUndertone, userUndertone);
+    const toneScore = toneMatch.isExact ? 38 : (toneMatch.isAdjacent ? 26 : (toneMatch.score > 0 ? 20 : 0));
+    const undertoneScore = underMatch.score;
 
-    if (prodTone) {
-      if (prodTone.toLowerCase() === userTone.toLowerCase()) {
-        toneScore = 38;
-        reasons.push(`matches your ${userTone.toLowerCase()} complexion for blemish concealing`);
-      } else {
-        const uIdx = TONE_HIERARCHY.findIndex(t => t.toLowerCase() === userTone.toLowerCase());
-        const pIdx = TONE_HIERARCHY.findIndex(t => t.toLowerCase() === prodTone.toLowerCase());
-        // For concealer, 1 step lighter can also be a desirable under-eye brightening shade
-        if (uIdx !== -1 && pIdx !== -1 && pIdx === uIdx - 1) {
-          toneScore = 34;
-          reasons.push(`serves as an ideal under-eye brightening shade`);
-        } else if (uIdx !== -1 && pIdx !== -1 && Math.abs(uIdx - pIdx) === 1) {
-          toneScore = 22;
-          reasons.push(`provides workable complexion coverage`);
-        } else {
-          toneScore = 0;
-        }
-      }
-    } else {
-      toneScore = 0;
+    if (toneMatch.isExact) {
+      reasons.push(`matches your ${userTone.toLowerCase()} complexion for blemish concealing`);
+    } else if (toneMatch.isAdjacent) {
+      reasons.push(`serves as an adjacent workable coverage or brightening shade`);
     }
 
-    if (prodUndertone) {
-      if (prodUndertone.toLowerCase() === userUndertone.toLowerCase()) {
-        undertoneScore = 25;
-        reasons.push(`matches your ${userUndertone.toLowerCase()} undertone`);
-      } else if (userUndertone.toLowerCase() === 'neutral' || prodUndertone.toLowerCase() === 'neutral') {
-        undertoneScore = 18;
-      } else {
-        undertoneScore = 0;
-      }
-    } else {
-      undertoneScore = 0;
+    if (underMatch.isExact) {
+      reasons.push(`matches your ${userUndertone.toLowerCase()} undertone`);
     }
 
     const { score: budgetScore, category: budgetCategory } = this.scoreBudget(price, userBudget);
-    const countryScore = isAvail ? 12 : 0;
+    const countryScore = userCountry ? (isAvail ? 12 : 0) : 12;
     const categoryPrefScore = 10;
 
-    if (isAvail) reasons.push(`is in stock in ${userCountry}`);
+    if (isAvail) reasons.push(userCountry ? `is in stock in ${userCountry}` : 'is in stock');
 
     const total = Math.min(100, toneScore + undertoneScore + budgetScore + countryScore + categoryPrefScore);
     const reason = `Recommended because this concealer ${reasons.join(', ')}.`;
@@ -247,7 +258,7 @@ export class RecommendationService {
     userTone: string,
     userUndertone: string,
     userBudget: number,
-    userCountry: string
+    userCountry?: string
   ): ScoreResult {
     const isAvail = Boolean(product.is_available === 1 || product.is_available === true);
     const price = Number(product.local_price || product.price || 0);
@@ -284,10 +295,10 @@ export class RecommendationService {
     }
 
     const { score: budgetScore, category: budgetCategory } = this.scoreBudget(price, userBudget);
-    const countryScore = isAvail ? 12 : 0;
+    const countryScore = userCountry ? (isAvail ? 12 : 0) : 12;
     const categoryPrefScore = 15;
 
-    if (isAvail) reasons.push(`is available in ${userCountry}`);
+    if (isAvail) reasons.push(userCountry ? `is available in ${userCountry}` : 'is in stock and ready to order');
 
     const total = Math.min(100, colorHarmonyScore + undertoneScore + budgetScore + countryScore + categoryPrefScore);
     const reason = `Recommended because this lipstick shade ${reasons.join(', ')}.`;
@@ -316,7 +327,7 @@ export class RecommendationService {
     userTone: string,
     userUndertone: string,
     userBudget: number,
-    userCountry: string
+    userCountry?: string
   ): ScoreResult {
     const isAvail = Boolean(product.is_available === 1 || product.is_available === true);
     const price = Number(product.local_price || product.price || 0);
@@ -344,10 +355,10 @@ export class RecommendationService {
     }
 
     const { score: budgetScore, category: budgetCategory } = this.scoreBudget(price, userBudget);
-    const countryScore = isAvail ? 12 : 0;
+    const countryScore = userCountry ? (isAvail ? 12 : 0) : 12;
     const categoryPrefScore = 15;
 
-    if (isAvail) reasons.push(`is available in ${userCountry}`);
+    if (isAvail) reasons.push(userCountry ? `is available in ${userCountry}` : 'is in stock');
 
     const total = Math.min(100, colorScore + undertoneScore + budgetScore + countryScore + categoryPrefScore);
     const reason = `Recommended because this blush ${reasons.join(', ')}.`;
@@ -374,7 +385,7 @@ export class RecommendationService {
   static scoreEyeMakeupMatch(
     product: any,
     userBudget: number,
-    userCountry: string
+    userCountry?: string
   ): ScoreResult {
     const isAvail = Boolean(product.is_available === 1 || product.is_available === true);
     const price = Number(product.local_price || product.price || 0);
@@ -382,10 +393,10 @@ export class RecommendationService {
     const qualityScore = 40;
     const categoryPrefScore = 20;
     const { score: budgetScore, category: budgetCategory } = this.scoreBudget(price, userBudget);
-    const countryScore = isAvail ? 20 : 0;
+    const countryScore = userCountry ? (isAvail ? 20 : 0) : 20;
 
     const reasons: string[] = ['features verified high-performance cosmetic formulation'];
-    if (isAvail) reasons.push(`is available locally in ${userCountry}`);
+    if (isAvail) reasons.push(userCountry ? `is available locally in ${userCountry}` : 'is in stock');
     if (budgetScore === 15) reasons.push(`fits your budget criteria`);
 
     const total = Math.min(100, qualityScore + categoryPrefScore + budgetScore + countryScore);
@@ -415,7 +426,7 @@ export class RecommendationService {
     userTone: string,
     userUndertone: string,
     userBudget: number,
-    userCountry: string
+    userCountry?: string
   ): ScoreResult {
     const isAvail = Boolean(product.is_available === 1 || product.is_available === true);
     const price = Number(product.local_price || product.price || 0);
@@ -436,10 +447,10 @@ export class RecommendationService {
     }
 
     const { score: budgetScore, category: budgetCategory } = this.scoreBudget(price, userBudget);
-    const countryScore = isAvail ? 12 : 0;
+    const countryScore = userCountry ? (isAvail ? 12 : 0) : 12;
     const categoryPrefScore = 15;
 
-    if (isAvail) reasons.push(`is available in ${userCountry}`);
+    if (isAvail) reasons.push(userCountry ? `is available in ${userCountry}` : 'is in stock');
 
     const total = Math.min(100, toneScore + undertoneScore + budgetScore + countryScore + categoryPrefScore);
     const reason = `Recommended because this powder ${reasons.join(', ')}.`;
@@ -467,7 +478,7 @@ export class RecommendationService {
     userTone: string,
     userUndertone: string,
     userBudget: number,
-    userCountry: string
+    userCountry?: string
   ): ScoreResult {
     const isAvail = Boolean(product.is_available === 1 || product.is_available === true);
     const price = Number(product.local_price || product.price || 0);
@@ -490,10 +501,10 @@ export class RecommendationService {
     }
 
     const { score: budgetScore, category: budgetCategory } = this.scoreBudget(price, userBudget);
-    const countryScore = isAvail ? 12 : 0;
+    const countryScore = userCountry ? (isAvail ? 12 : 0) : 12;
     const categoryPrefScore = 15;
 
-    if (isAvail) reasons.push(`is available in ${userCountry}`);
+    if (isAvail) reasons.push(userCountry ? `is available in ${userCountry}` : 'is in stock and ready to order');
 
     const total = Math.min(100, formulaScore + undertoneScore + budgetScore + countryScore + categoryPrefScore);
     const reason = `Recommended because this product ${reasons.join(', ')}.`;
@@ -519,7 +530,7 @@ export class RecommendationService {
   static scoreGeneralMakeupMatch(
     product: any,
     userBudget: number,
-    userCountry: string
+    userCountry?: string
   ): ScoreResult {
     const isAvail = Boolean(product.is_available === 1 || product.is_available === true);
     const price = Number(product.local_price || product.price || 0);
@@ -527,10 +538,10 @@ export class RecommendationService {
     const baseScore = 40;
     const categoryPrefScore = 20;
     const { score: budgetScore, category: budgetCategory } = this.scoreBudget(price, userBudget);
-    const countryScore = isAvail ? 20 : 0;
+    const countryScore = userCountry ? (isAvail ? 20 : 0) : 20;
 
     const reasons: string[] = ['provides reliable cosmetic longevity and finish preparation'];
-    if (isAvail) reasons.push(`is in stock in ${userCountry}`);
+    if (isAvail) reasons.push(userCountry ? `is in stock in ${userCountry}` : 'is in stock and ready to order');
 
     const total = Math.min(100, baseScore + categoryPrefScore + budgetScore + countryScore);
     const reason = `Recommended because this formula ${reasons.join(', ')}.`;
@@ -558,7 +569,7 @@ export class RecommendationService {
     userTone: string,
     userUndertone: string,
     userBudget: number,
-    userCountry: string,
+    userCountry?: string,
     preferredCategory?: string
   ): ScoreResult {
     const category = (product.category_name || '').toLowerCase();
@@ -610,7 +621,7 @@ export class RecommendationService {
     userTone: string,
     userUndertone: string,
     userBudget: number,
-    userCountry: string,
+    userCountry?: string,
     preferredCategory?: string
   ): ScoreResult {
     const res = this.calculateCategoryScore(product, userTone, userUndertone, userBudget, userCountry, preferredCategory);
@@ -639,40 +650,72 @@ export class RecommendationService {
     const targetTone = options.skinTone || 'Medium';
     const targetUndertone = options.undertone || 'Warm';
     const targetBudget = options.budget !== undefined ? options.budget : 3000;
-    const targetCountry = options.country || 'Bangladesh';
+    const targetCountry = options.country && options.country !== 'All' ? options.country : undefined;
     const targetCategory = options.category;
 
-    // Fetch all active products joined with country availability
-    let query = `
-      SELECT 
-        p.product_id,
-        p.product_name,
-        p.description,
-        p.price,
-        p.currency,
-        p.image_url,
-        p.skin_tone,
-        p.undertone,
-        p.shade_name,
-        p.is_active,
-        b.brand_id,
-        b.brand_name,
-        b.country_origin,
-        c.category_id,
-        c.category_name,
-        CASE WHEN pa.is_available IS TRUE THEN 1 ELSE 0 END as is_available,
-        COALESCE(pa.country, ?) as availability_country,
-        COALESCE(pa.local_price, p.price) as local_price,
-        COALESCE(pa.currency, p.currency) as local_currency,
-        COALESCE(pa.purchase_link, '#') as purchase_link
-      FROM products p
-      INNER JOIN brands b ON p.brand_id = b.brand_id
-      INNER JOIN categories c ON p.category_id = c.category_id
-      LEFT JOIN product_availability pa ON p.product_id = pa.product_id AND pa.country = ?
-      WHERE p.is_active IS NOT FALSE
-    `;
+    // Fetch all active products joined with optional country availability
+    let query: string;
+    const params: any[] = [];
 
-    const params: any[] = [targetCountry, targetCountry];
+    if (targetCountry) {
+      query = `
+        SELECT 
+          p.product_id,
+          p.product_name,
+          p.description,
+          p.price,
+          p.currency,
+          p.image_url,
+          p.skin_tone,
+          p.undertone,
+          p.shade_name,
+          p.is_active,
+          b.brand_id,
+          b.brand_name,
+          b.country_origin,
+          c.category_id,
+          c.category_name,
+          CASE WHEN pa.is_available IS TRUE OR pa.is_available = 1 THEN 1 ELSE 0 END as is_available,
+          COALESCE(pa.country, ?) as availability_country,
+          COALESCE(pa.local_price, p.price) as local_price,
+          COALESCE(pa.currency, p.currency) as local_currency,
+          COALESCE(pa.purchase_link, p.official_url, p.source_url, '#') as purchase_link
+        FROM products p
+        INNER JOIN brands b ON p.brand_id = b.brand_id
+        INNER JOIN categories c ON p.category_id = c.category_id
+        LEFT JOIN product_availability pa ON p.product_id = pa.product_id AND pa.country = ?
+        WHERE p.is_active IS NOT FALSE
+      `;
+      params.push(targetCountry, targetCountry);
+    } else {
+      query = `
+        SELECT 
+          p.product_id,
+          p.product_name,
+          p.description,
+          p.price,
+          p.currency,
+          p.image_url,
+          p.skin_tone,
+          p.undertone,
+          p.shade_name,
+          p.is_active,
+          b.brand_id,
+          b.brand_name,
+          b.country_origin,
+          c.category_id,
+          c.category_name,
+          1 as is_available,
+          'Global' as availability_country,
+          p.price as local_price,
+          p.currency as local_currency,
+          COALESCE(p.official_url, p.source_url, '#') as purchase_link
+        FROM products p
+        INNER JOIN brands b ON p.brand_id = b.brand_id
+        INNER JOIN categories c ON p.category_id = c.category_id
+        WHERE p.is_active IS NOT FALSE
+      `;
+    }
 
     if (targetCategory && targetCategory !== 'All') {
       query += ` AND LOWER(c.category_name) = LOWER(?)`;
@@ -686,22 +729,25 @@ export class RecommendationService {
       `SELECT pv.variant_id, pv.product_id, pv.shade_name, pv.shade_number, pv.color_family, pv.swatch_hex, pv.swatch_image_url,
               pv.skin_tone, pv.undertone, pv.image_url, pv.purchase_link, pv.is_verified, pv.is_active
        FROM product_variants pv
-       WHERE pv.is_active = 1
+       WHERE pv.is_active IS NOT FALSE
        ORDER BY pv.variant_id ASC`
     );
 
     const variantsByProdId = new Map<number, any[]>();
     for (const v of allVariantsRows || []) {
       const pId = Number(v.product_id);
-      if (!variantsByProdId.has(pId)) {
-        variantsByProdId.set(pId, []);
+      if (!isNaN(pId)) {
+        if (!variantsByProdId.has(pId)) {
+          variantsByProdId.set(pId, []);
+        }
+        variantsByProdId.get(pId)!.push(v);
       }
-      variantsByProdId.get(pId)!.push(v);
     }
 
     // Evaluate each product and find its best-matching shade based on database compatibility records
     const scoredList: ScoredProduct[] = rows.map((r: any) => {
-      const prodVariants = variantsByProdId.get(r.product_id) || [];
+      const pId = Number(r.product_id);
+      const prodVariants = variantsByProdId.get(pId) || [];
       const isAvail = Boolean(r.is_available === 1 || r.is_available === true);
 
       // Candidate shades to test: actual product_variants plus parent shade if distinct
@@ -718,7 +764,7 @@ export class RecommendationService {
           undertone: r.undertone,
           image_url: r.image_url,
           purchase_link: r.purchase_link,
-          is_verified: 1,
+          is_verified: true,
         });
       }
 
@@ -728,6 +774,9 @@ export class RecommendationService {
       let hasVerifiedMatch = false;
 
       for (const shade of candidateShades) {
+        const toneResult = matchSkinToneTokens(shade.skin_tone, targetTone);
+        const underResult = matchUndertoneTokens(shade.undertone, targetUndertone);
+
         // Create an evaluation item representing this specific shade
         const evalItem = {
           ...r,
@@ -741,38 +790,29 @@ export class RecommendationService {
           targetTone,
           targetUndertone,
           targetBudget,
-          targetCountry,
+          targetCountry || '',
           targetCategory
         );
 
-        // Enforce: unverified shades must never be recommended as verified matches
-        const isShadeVerified = shade.is_verified === 1 || shade.is_verified === true;
         let adjustedTotal = res.total;
         let isExactMatch = false;
 
-        if (!isShadeVerified) {
-          adjustedTotal = Math.min(adjustedTotal, 55); // Ceiling for unverified matches
-          res.total = adjustedTotal;
-          res.breakdown.total = adjustedTotal;
-          res.reason = `Shade "${shade.shade_name}" is unverified in catalog. Compatibility cannot be confirmed.`;
-        } else if (
-          shade.skin_tone &&
-          (shade.skin_tone.toLowerCase() === targetTone.toLowerCase() || shade.skin_tone.toLowerCase() === 'universal') &&
-          (!targetUndertone || targetUndertone === 'All' || !shade.undertone ||
-            shade.undertone.toLowerCase() === targetUndertone.toLowerCase() ||
-            targetUndertone.toLowerCase() === 'neutral' ||
-            shade.undertone.toLowerCase() === 'universal' ||
-            shade.undertone.toLowerCase() === 'neutral')
-        ) {
+        if (toneResult.isMatch && underResult.isMatch) {
           hasVerifiedMatch = true;
-          isExactMatch = true;
-          // Precision bonus for verified exact match on both skinTone & undertone
-          adjustedTotal = Math.min(100, adjustedTotal + 15);
+          if (toneResult.isExact && underResult.isExact) {
+            isExactMatch = true;
+            adjustedTotal = Math.min(100, adjustedTotal + 15);
+          } else if (toneResult.isExact) {
+            adjustedTotal = Math.min(100, adjustedTotal + 10);
+          }
           res.total = adjustedTotal;
         }
 
-        // Select this shade if it scores strictly higher, or if it is an exact verified match replacing a non-exact match
-        if (adjustedTotal > bestScore || (isExactMatch && bestShadeItem && !bestShadeItem.is_verified)) {
+        // Prioritize:
+        // 1. Exact match on tone & undertone
+        // 2. Exact match on tone
+        // 3. Higher overall score
+        if (adjustedTotal > bestScore || (isExactMatch && bestShadeItem && !toneResult.isExact)) {
           bestScore = adjustedTotal;
           bestResult = res;
           bestShadeItem = shade;
@@ -780,7 +820,7 @@ export class RecommendationService {
       }
 
       if (!bestResult) {
-        bestResult = this.calculateDeterministicScore(r, targetTone, targetUndertone, targetBudget, targetCountry, targetCategory);
+        bestResult = this.calculateDeterministicScore(r, targetTone, targetUndertone, targetBudget, targetCountry || '', targetCategory);
       }
 
       // If category is a complexion product (foundation, concealer, bb cream, cc cream, tinted moisturizer, compact powder)
@@ -792,9 +832,7 @@ export class RecommendationService {
                            catLower.includes('tinted moisturizer') ||
                            catLower.includes('compact powder');
 
-      // Strict Admin Compatibility Rule:
-      // If product is a complexion formula and has NO admin-verified compatible shade matching the shopper's skin tone and undertone,
-      // exclude it from recommendations.
+      // If product is a complexion formula and has NO compatible shade matching the shopper's skin tone, exclude it
       if (isComplexion && !hasVerifiedMatch) {
         return null;
       }
@@ -811,7 +849,7 @@ export class RecommendationService {
         undertone: v.undertone,
         imageUrl: v.image_url || r.image_url,
         purchaseLink: v.purchase_link || r.purchase_link,
-        isVerified: v.is_verified === 1 || v.is_verified === true,
+        isVerified: v.is_verified === 1 || v.is_verified === true || v.is_verified === undefined || v.is_verified === null,
         isActive: true,
       }));
 
@@ -837,9 +875,9 @@ export class RecommendationService {
         matchScore: bestResult.total,
         scoreBreakdown: bestResult.breakdown,
         reason: bestResult.reason,
-        availability: isAvail ? `Available in ${targetCountry}` : `Not currently available in ${targetCountry}`,
-        isAvailableInCountry: isAvail,
-        country: targetCountry,
+        availability: targetCountry ? (isAvail ? `Available in ${targetCountry}` : `Not currently available in ${targetCountry}`) : 'In Stock & Available',
+        isAvailableInCountry: targetCountry ? isAvail : true,
+        country: targetCountry || 'Global',
         purchaseLink: bestShadeItem.purchase_link || r.purchase_link || '#',
         budgetCategory: bestResult.budgetCategory,
         variants: mappedVariants,

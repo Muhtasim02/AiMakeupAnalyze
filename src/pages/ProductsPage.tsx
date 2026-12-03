@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Filter, SlidersHorizontal, RotateCcw, ArrowUpDown, RefreshCw, CheckCircle2, Globe, Tag } from 'lucide-react';
+import { Search, Filter, SlidersHorizontal, RotateCcw, ArrowUpDown, RefreshCw, Tag } from 'lucide-react';
 import { Product, ProductCategory } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { fetchProducts, fetchCategories, fetchBrands } from '../services/api';
@@ -31,7 +31,6 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   const [selectedBrand, setSelectedBrand] = useState<string>(initialBrand);
   const [selectedTone, setSelectedTone] = useState<string>('All');
   const [selectedUndertone, setSelectedUndertone] = useState<string>('All');
-  const [selectedCountry, setSelectedCountry] = useState<string>('Bangladesh');
   const [availabilityFilter, setAvailabilityFilter] = useState<string>('All');
   const [maxPrice, setMaxPrice] = useState<number>(6000);
   const [minPrice, setMinPrice] = useState<number>(0);
@@ -54,7 +53,6 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 
   const tones = ['All', 'Very Fair', 'Fair', 'Light', 'Medium', 'Tan', 'Deep'];
   const undertones = ['All', 'Warm', 'Cool', 'Neutral', 'Olive'];
-  const countries = ['All', 'Bangladesh', 'United States', 'United Kingdom', 'Canada', 'Australia', 'India'];
 
   // Load brands and categories from backend
   useEffect(() => {
@@ -88,7 +86,6 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         const data = await fetchProducts({
           category: selectedCategory !== 'All' ? selectedCategory : undefined,
           brand: selectedBrand !== 'All' ? selectedBrand : undefined,
-          country: selectedCountry,
           skinTone: selectedTone !== 'All' ? selectedTone : undefined,
           undertone: selectedUndertone !== 'All' ? selectedUndertone : undefined,
           maxPrice: maxPrice < 10000 ? maxPrice : undefined,
@@ -118,7 +115,6 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     selectedBrand,
     selectedTone,
     selectedUndertone,
-    selectedCountry,
     availabilityFilter,
     maxPrice,
     minPrice,
@@ -131,7 +127,6 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     setSelectedBrand('All');
     setSelectedTone('All');
     setSelectedUndertone('All');
-    setSelectedCountry('Bangladesh');
     setAvailabilityFilter('All');
     setMaxPrice(10000);
     setMinPrice(0);
@@ -153,7 +148,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             Verified Makeup Catalog
           </h1>
           <p className="text-sm text-stone-600 mt-1">
-            Real-time catalog filtering by category, brand, budget, tone, undertone, and verified country availability.
+            Real-time catalog filtering by category, brand, budget, tone, undertone, and stock availability.
           </p>
         </div>
 
@@ -222,27 +217,13 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             </div>
           </div>
 
-          {/* Country Availability Filter */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold text-stone-700">Country Market</label>
-            <select
-              value={selectedCountry}
-              onChange={(e) => setSelectedCountry(e.target.value)}
-              className="w-full text-xs bg-white border border-[#FFE5D9] rounded-xl px-3 py-2 text-stone-900 cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#E5989B]"
-            >
-              {countries.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </div>
-
           {/* Availability Status Filter */}
           <div className="space-y-2">
             <label className="text-xs font-semibold text-stone-700">Stock Availability</label>
             <div className="grid grid-cols-3 gap-1.5">
               {[
                 { id: 'All', label: 'All' },
-                { id: 'Available', label: 'Available' },
+                { id: 'Available', label: 'In Stock' },
                 { id: 'Unavailable', label: 'Out of Stock' },
               ].map((opt) => (
                 <button
@@ -377,7 +358,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             <div className="bg-white rounded-3xl border border-[#FFE5D9] p-12 text-center space-y-3 shadow-xs">
               <p className="text-base font-semibold text-stone-900">No products match your current filters</p>
               <p className="text-xs text-stone-500 max-w-sm mx-auto">
-                Try widening your price range, choosing another market, or resetting tone/undertone restrictions.
+                Try widening your price range, choosing another brand or category, or resetting tone/undertone restrictions.
               </p>
               <button
                 onClick={handleResetFilters}

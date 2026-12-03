@@ -8,10 +8,8 @@ export class BrandService {
         b.brand_name,
         b.country_origin,
         b.website,
-        COUNT(p.product_id) as product_count
+        (SELECT COUNT(*) FROM products p WHERE p.brand_id = b.brand_id AND p.is_active IS NOT FALSE) as product_count
       FROM brands b
-      LEFT JOIN products p ON b.brand_id = p.brand_id AND p.is_active = 1
-      GROUP BY b.brand_id
       ORDER BY b.brand_name ASC
     `;
     const [rows]: any = await pool.query(query);
@@ -20,7 +18,7 @@ export class BrandService {
       brandName: r.brand_name,
       countryOrigin: r.country_origin,
       website: r.website,
-      productCount: Number(r.product_count),
+      productCount: Number(r.product_count || 0),
     }));
   }
 
@@ -37,5 +35,28 @@ export class BrandService {
       website,
       productCount: 0,
     };
+  }
+
+  static async deleteBrand(id: number | string) {
+    try {
+      const [otherBrands]: any = await pool.query(
+        'SELECT brand_id FROM brands WHERE brand_id != ? ORDER BY brand_id ASC LIMIT 1',
+        [id]
+      );
+      if (otherBrands && otherBrands.length > 0) {
+        const fallbackId = otherBrands[0].brand_id;
+        await pool.query('UPDATE products SET brand_id = ? WHERE brand_id = ?', [fallbackId, id]);
+      } else {
+        const [fallback]: any = await pool.query(
+          "INSERT INTO brands (brand_name, country_origin, website) VALUES ('General Cosmetic', 'International', '')"
+        );
+        const fallbackId = fallback.insertId;
+        await pool.query('UPDATE products SET brand_id = ? WHERE brand_id = ?', [fallbackId, id]);
+      }
+    } catch (e: any) {
+      console.warn('Could not reassign products before deleting brand:', e.message);
+    }
+    const [res]: any = await pool.query('DELETE FROM brands WHERE brand_id = ?', [id]);
+    return { success: true, message: `Brand ${id} deleted.` };
   }
 }

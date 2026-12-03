@@ -6,6 +6,7 @@ import { HomePage } from './pages/HomePage';
 import { ProductsPage } from './pages/ProductsPage';
 import { ProductDetailsPage } from './pages/ProductDetailsPage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
+import { MatchedShadesPage } from './pages/MatchedShadesPage';
 import { AnalyzeSelfiePage } from './pages/AnalyzeSelfiePage';
 import { AnalysisResultPage } from './pages/AnalysisResultPage';
 import { FavoritesPage } from './pages/FavoritesPage';
@@ -15,22 +16,27 @@ import { LoginPage } from './pages/LoginPage';
 import { SignUpPage } from './pages/SignUpPage';
 import { LandingPage } from './pages/LandingPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { OrdersPage } from './pages/OrdersPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { PlansPage } from './pages/PlansPage';
+import { BkashTransactionPage } from './pages/BkashTransactionPage';
+import { NotificationsDrawer } from './components/NotificationsDrawer';
 import { BrandFlowerIcon } from './components/BrandFlowerIcon';
 import {
   initialUserProfile,
+  adminUserProfile,
   mockProducts,
   defaultAnalysisResult,
   heroImg,
 } from './data/mockData';
 import { deduplicateAndGroupProducts } from './utils/productUtils';
 import {
+  PlanStatusInfo,
   Product,
   ProductCategory,
   SkinAnalysisResult,
   SkinTone,
   Undertone,
+  UserNotificationItem,
   UserProfile,
 } from './types';
 import {
@@ -38,6 +44,8 @@ import {
   fetchProducts,
   fetchUserProfile,
   fetchFavorites,
+  fetchMyPlanStatus,
+  fetchUserNotifications,
   addFavorite as apiAddFavorite,
   removeFavorite as apiRemoveFavorite,
   login as apiLogin,
@@ -54,19 +62,53 @@ export const App: React.FC = () => {
   const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup' | 'products'>('landing');
 
   const [currentPage, setCurrentPage] = useState<string>('home');
-  const [user, setUser] = useState<UserProfile>(initialUserProfile);
+  const [user, setUser] = useState<UserProfile>(() => {
+    const storedRole = localStorage.getItem('makeupmatch_user_role') || sessionStorage.getItem('makeupmatch_user_role');
+    const storedEmail = localStorage.getItem('makeupmatch_user_email') || sessionStorage.getItem('makeupmatch_user_email');
+    if (storedEmail) {
+      return {
+        ...(storedRole === 'admin' || storedEmail.toLowerCase() === 'admin@gmail.com' ? adminUserProfile : initialUserProfile),
+        email: storedEmail,
+        role: (storedRole as any) || (storedEmail.toLowerCase() === 'admin@gmail.com' ? 'admin' : 'user'),
+        name: localStorage.getItem('makeupmatch_user_name') || 'User',
+      };
+    }
+    return initialUserProfile;
+  });
   const [products, setProducts] = useState<Product[]>(mockProducts);
   const [recentAnalysis, setRecentAnalysis] = useState<SkinAnalysisResult>(defaultAnalysisResult);
   const [analyzedImageSrc, setAnalyzedImageSrc] = useState<string | undefined>(undefined);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(initialUserProfile.savedFavoriteIds);
   const [compareIds, setCompareIds] = useState<string[]>(initialUserProfile.compareListIds);
   const [selectedProductId, setSelectedProductId] = useState<string>('prod_1');
+  const [selectedProductShade, setSelectedProductShade] = useState<string | undefined>(undefined);
+  const [productReturnPage, setProductReturnPage] = useState<string>('products');
   const [productFilterParams, setProductFilterParams] = useState<{ category?: ProductCategory; brand?: string }>({});
 
   // Database status
   const [dbStatus, setDbStatus] = useState<{ connected: boolean; message: string; version?: string } | null>(null);
   const [dbError, setDbError] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
+
+  // Membership Plan, Quota & Notifications state
+  const [planStatus, setPlanStatus] = useState<PlanStatusInfo | null>(null);
+  const [notifications, setNotifications] = useState<UserNotificationItem[]>([]);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [selectedPaidPlan, setSelectedPaidPlan] = useState<'premium' | 'elite'>('premium');
+  const [isPostSignUpPlans, setIsPostSignUpPlans] = useState(false);
+
+  const refreshPlanAndNotifications = useCallback(async () => {
+    try {
+      const [statusData, notifData] = await Promise.all([
+        fetchMyPlanStatus(),
+        fetchUserNotifications(),
+      ]);
+      setPlanStatus(statusData);
+      setNotifications(notifData);
+    } catch {
+      // Ignore if unauthenticated
+    }
+  }, []);
 
   // Load initial backend data
   const loadInitialBackendData = useCallback(async () => {
@@ -104,6 +146,7 @@ export const App: React.FC = () => {
             id: userProf.id,
             name: userProf.name,
             email: userProf.email,
+            role: userProf.role || prev.role,
             country: userProf.country,
             budget: userProf.budget,
             skinTone: userProf.skinTone,
@@ -112,6 +155,8 @@ export const App: React.FC = () => {
             profilePic: userProf.profilePic || userProf.avatarUrl,
             phoneNumber: userProf.phoneNumber,
             address: userProf.address,
+            isEmailVerified: Boolean(userProf.isEmailVerified),
+            twoFactorEnabled: Boolean(userProf.twoFactorEnabled),
             lastAnalysisDate: userProf.lastAnalysisDate,
           }));
         }
@@ -153,6 +198,12 @@ export const App: React.FC = () => {
     loadInitialBackendData();
   }, [loadInitialBackendData]);
 
+  useEffect(() => {
+    if (isAuthenticated) {
+      void refreshPlanAndNotifications();
+    }
+  }, [isAuthenticated, refreshPlanAndNotifications]);
+
   // Scroll to top on page navigation
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -170,11 +221,18 @@ export const App: React.FC = () => {
         brand: params.brand || 'All',
       });
     }
+    if (page !== 'plans') {
+      setIsPostSignUpPlans(false);
+    }
     setCurrentPage(page);
   };
 
-  const handleSelectProduct = (productId: string) => {
+  const handleSelectProduct = (productId: string, shadeName?: string) => {
     setSelectedProductId(productId);
+    setSelectedProductShade(shadeName);
+    if (currentPage !== 'product-details') {
+      setProductReturnPage(currentPage);
+    }
     setCurrentPage('product-details');
   };
 
@@ -232,14 +290,28 @@ export const App: React.FC = () => {
       skinTone: geminiResult.skinTone as SkinTone,
       undertone: geminiResult.undertone as Undertone,
       confidence: confidencePct,
-      hexColor: geminiResult.hexColor || '#CD9B74',
-      shadeFamily: geminiResult.skinTone === 'Unknown'
+      hexColor: geminiResult.standardHexColor || geminiResult.hexColor || '#B98C6B',
+      measuredHexColor: geminiResult.measuredHexColor,
+      standardToneName: geminiResult.standardToneName,
+      standardHexColor: geminiResult.standardHexColor || geminiResult.hexColor,
+      shadeFamily: geminiResult.standardToneName
+        ? `${geminiResult.standardToneName}`
+        : geminiResult.skinTone === 'Unknown'
         ? 'Inconclusive Complexion'
         : `${geminiResult.skinTone} ${geminiResult.undertone} Shade Spectrum`,
       lightingQuality: geminiResult.skinTone === 'Unknown' ? 'Sub-optimal' : 'Optimal',
       notes: geminiResult.explanation || '',
       analyzedAt: new Date().toISOString(),
       imagePreviewUrl: imageSrc,
+      lab: geminiResult.lab,
+      ita: geminiResult.ita,
+      totalSkinPixels: geminiResult.totalSkinPixels,
+      thinkingLevel: geminiResult.thinkingLevel,
+      source: geminiResult.source,
+      modelUsed: geminiResult.modelUsed,
+      zones: geminiResult.zones,
+      compositePatchDataUrl: geminiResult.compositePatchDataUrl,
+      annotatedFaceDataUrl: geminiResult.annotatedFaceDataUrl,
     });
     setCurrentPage('analysis-result');
   };
@@ -253,35 +325,38 @@ export const App: React.FC = () => {
     }));
     // Re-group and match products for the newly determined skin complexion
     setProducts((prev) => deduplicateAndGroupProducts(prev, tone, undertone));
-    setCurrentPage('recommendations');
+    setCurrentPage('analysis-matches');
   };
 
-  const handleLoginSuccess = async (email: string, password?: string) => {
-    const loginPass = password || '';
-    // Backend login - directly checks credentials in Supabase database
-    const loginData = await apiLogin(email, loginPass);
-
-    if (!loginData?.user) {
+  const completeAuthenticatedSession = async (authData: {
+    user: any;
+    token?: string;
+    isNewUser?: boolean;
+  }) => {
+    if (!authData?.user) {
       throw new Error('Authentication failed: No user account data returned.');
     }
 
-    const assignedRole = loginData.user.role || (email.toLowerCase() === 'admin@gmail.com' ? 'admin' : 'user');
+    const assignedRole =
+      authData.user.role ||
+      (authData.user.email?.toLowerCase() === 'admin@gmail.com' ? 'admin' : 'user');
 
     setUser((prev) => ({
       ...prev,
-      id: String(loginData.user.userId || 'usr_001'),
-      name: loginData.user.name,
-      email: loginData.user.email,
+      id: String(authData.user.userId || prev.id || 'usr_001'),
+      name: authData.user.name,
+      email: authData.user.email,
       role: assignedRole,
-      country: loginData.user.country || 'Bangladesh',
-      budget: loginData.user.budget || 3000,
-      skinTone: loginData.user.skinTone || prev.skinTone || 'Medium',
-      undertone: loginData.user.undertone || prev.undertone || 'Warm',
-      isEmailVerified: true,
-      twoFactorEnabled: false,
+      country: authData.user.country || 'Bangladesh',
+      budget: authData.user.budget || 3000,
+      skinTone: (authData.user.skinTone || prev.skinTone || 'Medium') as SkinTone,
+      undertone: (authData.user.undertone || prev.undertone || 'Warm') as Undertone,
+      avatarUrl: authData.user.avatarUrl || authData.user.profilePic || prev.avatarUrl,
+      profilePic: authData.user.profilePic || authData.user.avatarUrl || prev.profilePic,
+      isEmailVerified: Boolean(authData.user.isEmailVerified ?? true),
+      twoFactorEnabled: Boolean(authData.user.twoFactorEnabled),
     }));
 
-    // Load this user's persistent favorites from the shared database
     try {
       const userFavs = await fetchFavorites();
       if (userFavs) {
@@ -289,7 +364,6 @@ export const App: React.FC = () => {
       }
     } catch {}
 
-    // Load profile and calibrated skin tone
     try {
       const profile = await fetchUserProfile();
       if (profile) {
@@ -297,9 +371,11 @@ export const App: React.FC = () => {
           ...prev,
           skinTone: profile.skinTone || prev.skinTone,
           undertone: profile.undertone || prev.undertone,
+          avatarUrl: profile.avatarUrl || profile.profilePic || prev.avatarUrl,
+          profilePic: profile.profilePic || profile.avatarUrl || prev.profilePic,
           lastAnalysisDate: profile.lastAnalysisDate || prev.lastAnalysisDate,
-          isEmailVerified: true,
-          twoFactorEnabled: false,
+          isEmailVerified: Boolean(profile.isEmailVerified ?? prev.isEmailVerified),
+          twoFactorEnabled: Boolean(profile.twoFactorEnabled),
         }));
       }
     } catch {}
@@ -308,18 +384,26 @@ export const App: React.FC = () => {
     localStorage.setItem('makeupmatch_is_logged_in', 'true');
     localStorage.setItem('makeupmatch_user_role', assignedRole);
     sessionStorage.setItem('makeupmatch_user_role', assignedRole);
-    localStorage.setItem('makeupmatch_user_email', loginData.user.email);
-    sessionStorage.setItem('makeupmatch_user_email', loginData.user.email);
-    localStorage.setItem('makeupmatch_user_name', loginData.user.name || '');
-    sessionStorage.setItem('makeupmatch_user_name', loginData.user.name || '');
+    localStorage.setItem('makeupmatch_user_email', authData.user.email);
+    sessionStorage.setItem('makeupmatch_user_email', authData.user.email);
+    localStorage.setItem('makeupmatch_user_name', authData.user.name || '');
+    sessionStorage.setItem('makeupmatch_user_name', authData.user.name || '');
 
     setIsAuthenticated(true);
-    setCurrentPage(assignedRole === 'admin' ? 'admin' : 'home');
-    return loginData;
+    const goToPlans = Boolean(authData.isNewUser && assignedRole !== 'admin');
+    setIsPostSignUpPlans(goToPlans);
+    void refreshPlanAndNotifications();
+    setCurrentPage(assignedRole === 'admin' ? 'admin' : goToPlans ? 'plans' : 'home');
+    return authData;
+  };
+
+  const handleLoginSuccess = async (email: string, password?: string) => {
+    const loginPass = password || '';
+    const loginData = await apiLogin(email, loginPass);
+    return completeAuthenticatedSession({ ...loginData, isNewUser: false });
   };
 
   const handleSignUpSuccess = async (newProfile: Partial<UserProfile>) => {
-    // Backend register - persists user into SQLite database
     const regData = await apiRegister({
       name: newProfile.name || 'Member',
       email: newProfile.email || 'user@example.com',
@@ -330,35 +414,16 @@ export const App: React.FC = () => {
       undertone: newProfile.undertone || 'Warm',
     });
 
+    if (regData?.requiresEmailVerification) {
+      return regData;
+    }
+
     if (!regData?.user) {
       throw new Error('Registration failed. Please try again.');
     }
 
-    const assignedRole = regData.user.role || (regData.user.email?.toLowerCase() === 'admin@gmail.com' ? 'admin' : 'user');
-
-    setUser((prev) => ({
-      ...prev,
-      ...newProfile,
-      id: String(regData.user.userId),
-      name: regData.user.name,
-      email: regData.user.email,
-      role: assignedRole,
-      skinTone: (regData.user.skinTone || newProfile.skinTone || 'Medium') as SkinTone,
-      undertone: (regData.user.undertone || newProfile.undertone || 'Warm') as Undertone,
-    }));
     setFavoriteIds([]);
-
-    sessionStorage.setItem('makeupmatch_is_logged_in', 'true');
-    localStorage.setItem('makeupmatch_is_logged_in', 'true');
-    localStorage.setItem('makeupmatch_user_role', assignedRole);
-    sessionStorage.setItem('makeupmatch_user_role', assignedRole);
-    localStorage.setItem('makeupmatch_user_email', regData.user.email);
-    sessionStorage.setItem('makeupmatch_user_email', regData.user.email);
-    localStorage.setItem('makeupmatch_user_name', regData.user.name || '');
-    sessionStorage.setItem('makeupmatch_user_name', regData.user.name || '');
-
-    setIsAuthenticated(true);
-    setCurrentPage(assignedRole === 'admin' ? 'admin' : 'home');
+    return completeAuthenticatedSession({ ...regData, isNewUser: true });
   };
 
   const handleLogout = () => {
@@ -372,6 +437,9 @@ export const App: React.FC = () => {
     sessionStorage.removeItem('makeupmatch_user_email');
     localStorage.removeItem('makeupmatch_user_name');
     sessionStorage.removeItem('makeupmatch_user_name');
+    sessionStorage.setItem('makeupmatch_is_logged_in', 'false');
+    setPlanStatus(null);
+    setNotifications([]);
     setIsAuthenticated(false);
     setAuthScreen('landing');
     setCurrentPage('home');
@@ -386,6 +454,7 @@ export const App: React.FC = () => {
       return (
         <LoginPage
           onLoginSuccess={handleLoginSuccess}
+          onAuthComplete={completeAuthenticatedSession}
           onNavigateToSignUp={() => setAuthScreen('signup')}
           onNavigateHome={() => setAuthScreen('landing')}
         />
@@ -396,6 +465,7 @@ export const App: React.FC = () => {
       return (
         <SignUpPage
           onSignUpSuccess={handleSignUpSuccess}
+          onAuthComplete={completeAuthenticatedSession}
           onNavigateToLogin={() => setAuthScreen('login')}
           onNavigateHome={() => setAuthScreen('landing')}
         />
@@ -473,6 +543,10 @@ export const App: React.FC = () => {
         onNavigateToLogin={() => setAuthScreen('login')}
         onNavigateToSignUp={() => setAuthScreen('signup')}
         onNavigateToProducts={() => setAuthScreen('products')}
+        onNavigateToHome={() => {
+          setIsAuthenticated(true);
+          setCurrentPage('home');
+        }}
       />
     );
   }
@@ -480,7 +554,6 @@ export const App: React.FC = () => {
   // Once authenticated, render full application
   return (
     <div className="min-h-screen flex flex-col bg-[#FDF9F7] text-stone-900 selection:bg-[#FAD2E1]">
-      
       {/* Primary Clean Navigation */}
       <Navbar
         currentPage={currentPage}
@@ -488,6 +561,12 @@ export const App: React.FC = () => {
         user={user}
         favoritesCount={favoriteIds.length}
         compareCount={compareIds.length}
+        unreadNotificationsCount={notifications.filter((n) => !n.isRead).length}
+        planStatus={planStatus}
+        onOpenNotifications={() => {
+          void refreshPlanAndNotifications();
+          setIsNotificationsOpen(true);
+        }}
         onLogout={handleLogout}
       />
 
@@ -502,6 +581,29 @@ export const App: React.FC = () => {
             onToggleFavorite={handleToggleFavorite}
             onToggleCompare={handleToggleCompare}
             onSelectProduct={handleSelectProduct}
+          />
+        )}
+
+        {currentPage === 'plans' && (
+          <PlansPage
+            planStatus={planStatus}
+            onRefreshPlanStatus={refreshPlanAndNotifications}
+            onSelectPaidPlan={(code) => {
+              setSelectedPaidPlan(code);
+              setIsPostSignUpPlans(false);
+              setCurrentPage('bkash-checkout');
+            }}
+            onNavigate={handleNavigate}
+            isPostSignUp={isPostSignUpPlans}
+          />
+        )}
+
+        {currentPage === 'bkash-checkout' && (
+          <BkashTransactionPage
+            initialPlanCode={selectedPaidPlan}
+            planStatus={planStatus}
+            onRefreshPlanStatus={refreshPlanAndNotifications}
+            onNavigate={handleNavigate}
           />
         )}
 
@@ -524,6 +626,8 @@ export const App: React.FC = () => {
           <AnalyzeSelfiePage
             onAnalyzeComplete={handleAnalyzeComplete}
             onNavigate={handleNavigate}
+            planStatus={planStatus}
+            onRefreshPlanStatus={refreshPlanAndNotifications}
           />
         )}
 
@@ -533,6 +637,16 @@ export const App: React.FC = () => {
             analyzedImage={analyzedImageSrc}
             onUseResult={handleUseAnalysisResult}
             onAnalyzeAgain={() => setCurrentPage('analyze-selfie')}
+          />
+        )}
+
+        {currentPage === 'analysis-matches' && (
+          <MatchedShadesPage
+            user={user}
+            analysisResult={recentAnalysis}
+            products={products}
+            onSelectProduct={handleSelectProduct}
+            onNavigate={handleNavigate}
           />
         )}
 
@@ -552,13 +666,21 @@ export const App: React.FC = () => {
         {currentPage === 'product-details' && (
           <ProductDetailsPage
             productId={selectedProductId}
-            initialProduct={currentSelectedProduct}
+            initialProduct={
+              selectedProductShade && currentSelectedProduct
+                ? {
+                    ...currentSelectedProduct,
+                    shade: selectedProductShade,
+                    shadeName: selectedProductShade,
+                  }
+                : currentSelectedProduct
+            }
             isFavorite={favoriteIds.includes(currentSelectedProduct.id)}
             isInCompare={compareIds.includes(currentSelectedProduct.id)}
             currentUser={user}
             onToggleFavorite={handleToggleFavorite}
             onToggleCompare={handleToggleCompare}
-            onBack={() => setCurrentPage('products')}
+            onBack={() => setCurrentPage(productReturnPage || 'products')}
             onNavigateToCompare={() => setCurrentPage('compare')}
             onNavigate={handleNavigate}
           />
@@ -589,14 +711,6 @@ export const App: React.FC = () => {
           />
         )}
 
-        {currentPage === 'orders' && (
-          <OrdersPage
-            onNavigate={handleNavigate}
-            onSelectProduct={handleSelectProduct}
-            currentUser={user}
-          />
-        )}
-
         {currentPage === 'profile' && (
           <ProfilePage
             user={user}
@@ -617,33 +731,15 @@ export const App: React.FC = () => {
         )}
 
         {currentPage === 'admin' && (
-          (user.role === 'admin' || user.email.toLowerCase() === 'admin@gmail.com') ? (
-            <AdminDashboardPage
-              products={products}
-              currentUser={user}
-              onAdminAuthenticated={(adminProf) => {
-                setUser(adminProf);
-              }}
-              onNavigateHome={() => setCurrentPage('home')}
-              onRefreshProducts={refreshCatalogProducts}
-            />
-          ) : (
-            <div className="max-w-md mx-auto my-16 p-8 bg-white border border-rose-200 rounded-3xl text-center space-y-4 shadow-sm">
-              <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto">
-                <AlertCircle className="w-6 h-6" />
-              </div>
-              <h2 className="text-xl font-bold text-stone-900">Access Denied</h2>
-              <p className="text-xs text-stone-600">
-                Only administrative accounts can view the admin console.
-              </p>
-              <button
-                onClick={() => setCurrentPage('home')}
-                className="px-5 py-2.5 bg-stone-900 text-white rounded-full text-xs font-semibold hover:bg-stone-800 transition-colors cursor-pointer"
-              >
-                Return to Home
-              </button>
-            </div>
-          )
+          <AdminDashboardPage
+            products={products}
+            currentUser={user}
+            onAdminAuthenticated={(adminProf) => {
+              setUser(adminProf);
+            }}
+            onNavigateHome={() => setCurrentPage('home')}
+            onRefreshProducts={refreshCatalogProducts}
+          />
         )}
       </main>
 
@@ -660,6 +756,15 @@ export const App: React.FC = () => {
 
       {/* Production Footer */}
       <Footer onNavigate={handleNavigate} />
+
+      {/* Interactive Notifications & Dispute Messaging Drawer */}
+      <NotificationsDrawer
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
+        notifications={notifications}
+        onRefreshNotifications={refreshPlanAndNotifications}
+        onNavigate={handleNavigate}
+      />
 
     </div>
   );

@@ -3,7 +3,18 @@
  * Connects React UI directly to Express.js REST API + MySQL database
  */
 
-import { Product, ProductCategory, SkinAnalysisResult, SkinTone, Undertone, UserProfile } from '../types';
+import {
+  BkashTransactionItem,
+  PlanStatusInfo,
+  Product,
+  ProductCategory,
+  SkinAnalysisResult,
+  SkinTone,
+  TransactionMessageItem,
+  Undertone,
+  UserNotificationItem,
+  UserProfile,
+} from '../types';
 
 const API_BASE_URL = '/api';
 
@@ -75,7 +86,29 @@ async function request<T>(endpoint: string, options: RequestInit = {}, retries =
 
   if (!response.ok) {
     const errorMsg = data?.error || `Request failed with status ${response.status}`;
-    throw new Error(errorMsg);
+    const err: any = new Error(errorMsg);
+    err.status = response.status;
+    if (data?.quotaExceeded) {
+      err.quotaExceeded = true;
+      err.quotaType = data.quotaType;
+      err.planCode = data.planCode;
+      err.limit = data.limit;
+      err.used = data.used;
+    }
+    if (data?.requiresEmailVerification) {
+      err.requiresEmailVerification = true;
+      err.email = data.email;
+      err.userId = data.userId;
+      err.deliveryChannel = data.deliveryChannel;
+      err.emailConfigured = data.emailConfigured;
+      err.previewCode = data.previewCode;
+    }
+    if (data && typeof data.configured === 'boolean') {
+      err.configured = data.configured;
+      err.devCallbackUrl = data.devCallbackUrl;
+      err.sharedCallbackUrl = data.sharedCallbackUrl;
+    }
+    throw err;
   }
 
   return data;
@@ -150,18 +183,78 @@ export async function verify2FA(email: string, code: string) {
   return result.data;
 }
 
-export async function sendEmailVerification(userId?: number) {
-  return request<any>('/auth/send-email-verification', {
+export async function checkEmailExistence(email: string): Promise<{
+  success: boolean;
+  valid: boolean;
+  normalizedEmail: string;
+  domain: string;
+  suggestion?: string;
+  error?: string;
+}> {
+  return request('/auth/check-email', {
     method: 'POST',
-    body: JSON.stringify({ userId }),
-  });
+    body: JSON.stringify({ email }),
+  }, 0);
 }
 
-export async function verifyEmail(code: string, userId?: number) {
-  return request<any>('/auth/verify-email', {
+export async function sendEmailVerification(params: { userId?: number; email?: string } | number = {}) {
+  const payload = typeof params === 'number' ? { userId: params } : params;
+  return request<any>('/auth/send-email-verification', {
     method: 'POST',
-    body: JSON.stringify({ code, userId }),
-  });
+    body: JSON.stringify(payload),
+  }, 0);
+}
+
+export async function verifyEmail(
+  code: string,
+  target?: number | { userId?: number; email?: string }
+) {
+  const payload =
+    typeof target === 'number'
+      ? { code, userId: target }
+      : { code, ...(target || {}) };
+  const result: any = await request('/auth/verify-email', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }, 0);
+  if (result?.token) {
+    setAuthToken(result.token);
+  }
+  if (result?.user?.role) {
+    setAuthRole(result.user.role);
+  }
+  return result;
+}
+
+export async function fetchGoogleOAuthConfig(): Promise<{
+  configured: boolean;
+  devCallbackUrl: string;
+  sharedCallbackUrl: string;
+}> {
+  return request('/auth/google/config');
+}
+
+export async function fetchGoogleAuthUrl(mode: 'login' | 'signup' = 'login'): Promise<{
+  configured: boolean;
+  url: string;
+  redirectUri: string;
+}> {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return request(`/auth/google/url?origin=${encodeURIComponent(origin)}&mode=${mode}`, {}, 0);
+}
+
+export async function exchangeGoogleSession(exchangeCode: string) {
+  const result: any = await request('/auth/google/exchange', {
+    method: 'POST',
+    body: JSON.stringify({ exchangeCode }),
+  }, 0);
+  if (result.data?.token) {
+    setAuthToken(result.data.token);
+  }
+  if (result.data?.user?.role) {
+    setAuthRole(result.data.user.role);
+  }
+  return result.data;
 }
 
 export async function toggle2FA(enabled: boolean, userId?: number) {
@@ -339,6 +432,13 @@ export async function createBrand(data: { brandName: string; countryOrigin?: str
   return response.data;
 }
 
+export async function deleteBrandApi(brandId: number | string): Promise<any> {
+  const response: any = await request(`/brands/${brandId}`, {
+    method: 'DELETE',
+  });
+  return response;
+}
+
 // 5. Product Availability
 export async function fetchAvailability(params: { productId?: number; country?: string } = {}): Promise<any[]> {
   const queryParams = new URLSearchParams();
@@ -358,15 +458,18 @@ export async function fetchUserProfile(): Promise<UserProfile> {
     id: `usr_${d.user_id}`,
     name: d.name,
     email: d.email,
+    role: d.role || 'user',
     country: d.country || 'Bangladesh',
     budget: Number(d.budget) || 3000,
     currency: d.country === 'United States' ? '$' : '৳',
     skinTone: ((d.skinTone || d.skin_tone || d.latestAnalysis?.skin_tone) as SkinTone) || 'Medium',
-    undertone: ((d.undertone || d.undertone || d.latestAnalysis?.undertone) as Undertone) || 'Warm',
+    undertone: ((d.undertone || d.latestAnalysis?.undertone) as Undertone) || 'Warm',
     avatarUrl: d.avatarUrl || d.profilePic || d.avatar_url || d.profile_pic || undefined,
     profilePic: d.profilePic || d.avatarUrl || d.profile_pic || d.avatar_url || undefined,
     phoneNumber: d.phoneNumber || d.phone_number || undefined,
     address: d.address || undefined,
+    isEmailVerified: Boolean(d.isEmailVerified ?? d.is_email_verified),
+    twoFactorEnabled: Boolean(d.twoFactorEnabled ?? d.two_factor_enabled),
     savedFavoriteIds: [],
     compareListIds: [],
     lastAnalysisDate: d.latestAnalysis?.analyzed_at
@@ -415,29 +518,6 @@ export async function removeFavorite(productId: string | number) {
     method: 'DELETE',
   });
   return response.data;
-}
-
-// 7b. Orders
-export async function createOrder(data: {
-  productId?: number | string;
-  productName?: string;
-  shadeName?: string;
-  price?: number;
-  currency?: string;
-  quantity?: number;
-  shippingAddress?: string;
-  itemsSummary?: string;
-}) {
-  const response: any = await request('/orders', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-  return response;
-}
-
-export async function fetchUserOrders() {
-  const response: any = await request('/orders');
-  return response.data || [];
 }
 
 // 8. Recommendations Engine
@@ -523,19 +603,41 @@ export interface GeminiSkinResponse {
   confidence: number;
   explanation?: string;
   hexColor?: string;
+  measuredHexColor?: string;
+  standardToneName?: string;
+  standardHexColor?: string;
   source?: string;
+  modelUsed?: string;
+  thinkingLevel?: string;
+  lab?: { L: number; a: number; b: number };
+  ita?: number;
+  totalSkinPixels?: number;
+  zones?: Array<{
+    name: string;
+    pixelCount: number;
+    hexColor: string;
+    lab: { L: number; a: number; b: number };
+    included: boolean;
+    exclusionReason?: string;
+  }>;
+  compositePatchDataUrl?: string;
+  annotatedFaceDataUrl?: string;
 }
 
 export async function analyzeSkinWithGemini(params: {
   imageBase64: string;
   mimeType?: string;
   clientColorimetry?: any;
-}): Promise<GeminiSkinResponse> {
+  compositePatchBase64?: string;
+}): Promise<GeminiSkinResponse & { planUsage?: PlanStatusInfo | null }> {
   const response: any = await request('/analysis/gemini-analyze', {
     method: 'POST',
     body: JSON.stringify(params),
   });
-  return response.data;
+  return {
+    ...(response.data || {}),
+    planUsage: response.planUsage || null,
+  };
 }
 
 export async function confirmSkinAnalysis(params: {
@@ -620,7 +722,6 @@ export interface AdminUserOverviewItem {
   createdAt: string;
   status?: string;
   favorites?: any[];
-  orders?: any[];
 }
 
 export async function fetchAdminUsersOverview(): Promise<AdminUserOverviewItem[]> {
@@ -631,37 +732,6 @@ export async function fetchAdminUsersOverview(): Promise<AdminUserOverviewItem[]
 export async function purgeAllProductsApi(): Promise<{ success: boolean; message: string; deletedProducts: number }> {
   return await request('/admin/purge-products', {
     method: 'POST',
-  });
-}
-
-// Orders API
-export async function placeOrder(orderData: {
-  customerName: string;
-  customerPhone: string;
-  deliveryAddress: string;
-  productId: number | string;
-  variantId?: number | null;
-  productName: string;
-  shadeName?: string | null;
-  quantity?: number;
-  totalPrice: number;
-  currency?: string;
-  paymentMethod?: string;
-}): Promise<any> {
-  return await request('/orders', {
-    method: 'POST',
-    body: JSON.stringify(orderData),
-  });
-}
-
-export async function fetchOrders(): Promise<any[]> {
-  const res: any = await request('/orders');
-  return res?.data || [];
-}
-
-export async function deleteOrder(orderId: number | string): Promise<any> {
-  return await request(`/orders/${orderId}`, {
-    method: 'DELETE',
   });
 }
 
@@ -692,5 +762,148 @@ export async function submitProductReview(
     method: 'POST',
     body: JSON.stringify(reviewData),
   });
+}
+
+// 12. Per-User AI Beauty Assistant & Female Voice TTS
+export interface AssistantSuggestedProduct {
+  id: string;
+  productId?: number;
+  name: string;
+  brand: string;
+  category: string;
+  price: number;
+  currency: string;
+  shade: string;
+  shadeHex?: string;
+  skinTone?: string;
+  undertone?: string;
+  rating: number;
+  reviewsCount: number;
+  availability: string;
+  imageUrl?: string;
+}
+
+export interface AssistantReplyData {
+  reply: string;
+  suggestedProducts: AssistantSuggestedProduct[];
+  quickAction?: {
+    label: string;
+    page: string;
+  };
+  source: 'gemini' | 'assistant-engine';
+}
+
+export async function chatWithAssistant(params: {
+  message: string;
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+  userContext?: any;
+  catalogProducts?: any[];
+}): Promise<AssistantReplyData> {
+  const res: any = await request('/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+  return res.data;
+}
+
+export async function getRandomAssistantSuggestion(params: {
+  userContext?: any;
+  catalogProducts?: any[];
+  excludeProductIds?: string[];
+}): Promise<AssistantReplyData> {
+  const res: any = await request('/assistant/suggestion', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+  return res.data;
+}
+
+export async function speakAssistantText(text: string): Promise<{
+  audioBase64?: string;
+  mimeType?: string;
+  voiceName: string;
+  cleanText: string;
+  fallbackToBrowserTts: boolean;
+}> {
+  const res: any = await request('/assistant/speak', {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  }, 0);
+  return res.data;
+}
+
+// 13. Subscription Plans, Daily Quotas, bKash Payments, Notifications & Dispute Chat
+export async function fetchMyPlanStatus(): Promise<PlanStatusInfo> {
+  const res: any = await request('/plans/me');
+  return res.data;
+}
+
+export async function consumeLiveCameraQuota(): Promise<PlanStatusInfo> {
+  const res: any = await request('/plans/consume-live', {
+    method: 'POST',
+  }, 0);
+  return res.data;
+}
+
+export async function submitBkashTransaction(params: {
+  planCode: 'premium' | 'elite';
+  transactionId: string;
+  senderPhone: string;
+  amount: number;
+  screenshotData: string;
+}): Promise<BkashTransactionItem> {
+  const res: any = await request('/plans/bkash-submit', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  }, 0);
+  return res.data;
+}
+
+export async function fetchMyTransactions(): Promise<BkashTransactionItem[]> {
+  const res: any = await request('/plans/my-transactions');
+  return res.data || [];
+}
+
+export async function fetchUserNotifications(): Promise<UserNotificationItem[]> {
+  const res: any = await request('/plans/notifications');
+  return res.data || [];
+}
+
+export async function markNotificationsRead(notificationId?: number): Promise<void> {
+  await request('/plans/notifications/read', {
+    method: 'POST',
+    body: JSON.stringify({ notificationId }),
+  }, 0);
+}
+
+export async function fetchTransactionMessages(txRowId: number): Promise<TransactionMessageItem[]> {
+  const res: any = await request(`/plans/transactions/${txRowId}/messages`);
+  return res.data || [];
+}
+
+export async function sendTransactionMessage(txRowId: number, message: string): Promise<TransactionMessageItem> {
+  const res: any = await request(`/plans/transactions/${txRowId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ message }),
+  }, 0);
+  return res.data;
+}
+
+export async function fetchAdminTransactions(status?: string): Promise<BkashTransactionItem[]> {
+  const query = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
+  const res: any = await request(`/plans/admin/transactions${query}`);
+  return res.data || [];
+}
+
+export async function moderateAdminTransaction(
+  txRowId: number,
+  decision: 'accepted' | 'denied' | 'waiting',
+  adminNote?: string
+): Promise<BkashTransactionItem> {
+  const res: any = await request(`/plans/admin/transactions/${txRowId}/decision`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, adminNote }),
+  }, 0);
+  return res.data;
 }
 

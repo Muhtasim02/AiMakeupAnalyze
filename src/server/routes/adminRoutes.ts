@@ -29,19 +29,24 @@ router.post('/purge-products', requireAuth, requireAdmin, async (req: AuthReques
  */
 router.get('/stats', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
-    const [productCountRows]: any = await pool.query('SELECT COUNT(*) as total, SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) as active FROM products');
-    const [brandCountRows]: any = await pool.query('SELECT COUNT(*) as total FROM brands');
-    const [categoryCountRows]: any = await pool.query('SELECT COUNT(*) as total FROM categories');
-    const [userCountRows]: any = await pool.query('SELECT COUNT(*) as total FROM users');
+    const [rows]: any = await pool.query(`
+      SELECT
+        (SELECT COUNT(*) FROM products) as total_products,
+        (SELECT COALESCE(SUM(CASE WHEN is_active IS NOT FALSE THEN 1 ELSE 0 END), 0) FROM products) as active_products,
+        (SELECT COUNT(*) FROM brands) as total_brands,
+        (SELECT COUNT(*) FROM categories) as total_categories,
+        (SELECT COUNT(*) FROM users) as total_users
+    `);
+    const row = rows[0] || {};
 
     return res.json({
       success: true,
       stats: {
-        totalProducts: productCountRows[0]?.total || 0,
-        activeProducts: productCountRows[0]?.active || 0,
-        totalBrands: brandCountRows[0]?.total || 0,
-        totalCategories: categoryCountRows[0]?.total || 0,
-        totalUsers: userCountRows[0]?.total || 0,
+        totalProducts: Number(row.total_products || 0),
+        activeProducts: Number(row.active_products || 0),
+        totalBrands: Number(row.total_brands || 0),
+        totalCategories: Number(row.total_categories || 0),
+        totalUsers: Number(row.total_users || 0),
       },
     });
   } catch (err: any) {

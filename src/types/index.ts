@@ -119,9 +119,28 @@ export interface SkinAnalysisResult {
   analyzedAt: string;
   imagePreviewUrl?: string;
   hexColor: string;
+  measuredHexColor?: string;
+  standardToneName?: string;
+  standardHexColor?: string;
   shadeFamily: string;
   notes: string;
   lightingQuality: 'Optimal' | 'Acceptable' | 'Sub-optimal' | 'Inconclusive / Dark';
+  lab?: { L: number; a: number; b: number };
+  ita?: number;
+  totalSkinPixels?: number;
+  thinkingLevel?: string;
+  source?: string;
+  modelUsed?: string;
+  zones?: Array<{
+    name: string;
+    pixelCount: number;
+    hexColor: string;
+    lab: { L: number; a: number; b: number };
+    included: boolean;
+    exclusionReason?: string;
+  }>;
+  compositePatchDataUrl?: string;
+  annotatedFaceDataUrl?: string;
 }
 
 export interface BrandItem {
@@ -140,3 +159,95 @@ export interface CategoryItem {
   description?: string;
   activeCount?: number;
 }
+
+export type PlanCode = 'normal' | 'premium' | 'elite';
+export type TransactionStatus = 'pending' | 'waiting' | 'accepted' | 'denied';
+
+export interface PlanDefinition {
+  code: PlanCode;
+  name: string;
+  priceBdt: number;
+  dailyAnalysisLimit: number;
+  dailyLiveLimit: number;
+  durationDays: number;
+  description: string;
+}
+
+export interface PlanStatusInfo {
+  userId: number;
+  role: string;
+  isAdmin: boolean;
+  planCode: PlanCode;
+  planName: string;
+  priceBdt: number;
+  dailyAnalysisLimit: number;
+  dailyLiveLimit: number;
+  analysesUsedToday: number;
+  liveUsedToday: number;
+  remainingAnalyses: number;
+  remainingLiveCamera: number;
+  usageDate: string;
+  planStartedAt: string | null;
+  planExpiresAt: string | null;
+  lastRenewedAt: string | null;
+  isExpired: boolean;
+  canRenewSamePlan: boolean;
+  nextRenewalAvailableAt: string | null;
+  openTransaction: {
+    id: number;
+    plan_code: PlanCode;
+    status: TransactionStatus;
+    transaction_id: string;
+    created_at: string;
+  } | null;
+  unreadNotificationsCount: number;
+  merchantBkashNumber: string;
+  plans: PlanDefinition[];
+}
+
+export interface TransactionMessageItem {
+  id: number;
+  transactionRowId: number;
+  senderUserId: number;
+  senderRole: 'user' | 'admin';
+  senderName: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface BkashTransactionItem {
+  id: number;
+  userId: number;
+  userName: string;
+  userEmail: string;
+  planCode: PlanCode;
+  amount: number;
+  bkashMerchantNumber: string;
+  senderPhone: string;
+  transactionId: string;
+  screenshotData?: string;
+  status: TransactionStatus;
+  adminNote?: string | null;
+  reviewedBy?: number | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  currentUserPlan?: PlanCode;
+  messages: TransactionMessageItem[];
+}
+
+export interface UserNotificationItem {
+  id: number;
+  userId: number;
+  transactionId: number | null;
+  bkashTxCode: string | null;
+  txStatus: TransactionStatus | null;
+  planCode: PlanCode | null;
+  amount: number | null;
+  title: string;
+  message: string;
+  type: 'accepted' | 'denied' | 'waiting' | 'reply' | 'info';
+  isRead: boolean;
+  createdAt: string;
+}
+

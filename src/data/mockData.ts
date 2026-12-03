@@ -1,8 +1,10 @@
 import { BrandItem, CategoryItem, Product, SkinAnalysisResult, UserProfile } from '../types/index';
 import productsJson from './mockProductsData.json';
 
+import peachHeroImg from '../assets/images/peach_lipstick_hero_1792408873683.jpg';
+
 // Real authentic cosmetics photography assets
-export const heroImg = '/src/assets/images/peach_lipstick_hero_1792408873683.jpg';
+export const heroImg = peachHeroImg;
 export const foundationImg = 'https://images.openbeautyfacts.org/images/products/360/053/132/4483/front_nl.13.400.jpg';
 export const concealerImg = 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&auto=format&fit=crop&q=80';
 export const powderImg = 'https://images.unsplash.com/photo-1512496015851-a90fb38ba796?w=800&auto=format&fit=crop&q=80';
@@ -42,7 +44,7 @@ export const defaultAnalysisResult: SkinAnalysisResult = {
   undertone: 'Warm',
   confidence: 87,
   analyzedAt: '2026-10-04T02:00:00.000Z',
-  hexColor: '#CD9B74',
+  hexColor: '#C69C6D',
   shadeFamily: 'Golden Warm Medium (Tone 04 / W3)',
   lightingQuality: 'Optimal',
   notes: 'High clarity selfie detected with balanced natural light exposure. Golden and yellow spectral pigment dominance across cheekbone and jawline regions indicates a definitive Warm undertone with Medium melanin depth.',
@@ -54,7 +56,7 @@ export const sampleUploadImages = [
     label: 'Warm Medium Complexion',
     tone: 'Medium',
     undertone: 'Warm',
-    hex: '#CD9B74',
+    hex: '#C69C6D',
     url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80',
     fallbackLocal: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80',
   },
@@ -63,7 +65,7 @@ export const sampleUploadImages = [
     label: 'Deep Warm Complexion',
     tone: 'Deep',
     undertone: 'Warm',
-    hex: '#7B4C33',
+    hex: '#70452F',
     url: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=600&auto=format&fit=crop&q=80',
     fallbackLocal: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=600&auto=format&fit=crop&q=80',
   },
@@ -72,7 +74,7 @@ export const sampleUploadImages = [
     label: 'Fair Cool Complexion',
     tone: 'Fair',
     undertone: 'Cool',
-    hex: '#F6E6DF',
+    hex: '#EED0C8',
     url: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&auto=format&fit=crop&q=80',
     fallbackLocal: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&auto=format&fit=crop&q=80',
   },
@@ -81,7 +83,7 @@ export const sampleUploadImages = [
     label: 'Tan Olive Complexion',
     tone: 'Tan',
     undertone: 'Warm',
-    hex: '#B88258',
+    hex: '#A67C52',
     url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&auto=format&fit=crop&q=80',
     fallbackLocal: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&auto=format&fit=crop&q=80',
   },
@@ -90,7 +92,7 @@ export const sampleUploadImages = [
     label: 'Very Fair Rosy Complexion',
     tone: 'Very Fair',
     undertone: 'Cool',
-    hex: '#F9ECE8',
+    hex: '#F8E4D6',
     url: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=600&auto=format&fit=crop&q=80',
     fallbackLocal: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=600&auto=format&fit=crop&q=80',
   },
@@ -99,7 +101,7 @@ export const sampleUploadImages = [
     label: 'Fair Neutral Complexion',
     tone: 'Fair',
     undertone: 'Neutral',
-    hex: '#F4E3D7',
+    hex: '#E6C9A8',
     url: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=600&auto=format&fit=crop&q=80',
     fallbackLocal: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=600&auto=format&fit=crop&q=80',
   },
@@ -108,7 +110,7 @@ export const sampleUploadImages = [
     label: 'Light Golden Complexion',
     tone: 'Light',
     undertone: 'Warm',
-    hex: '#E8C8A9',
+    hex: '#D1AC8A',
     url: 'https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?w=600&auto=format&fit=crop&q=80',
     fallbackLocal: 'https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?w=600&auto=format&fit=crop&q=80',
   },
@@ -117,7 +119,7 @@ export const sampleUploadImages = [
     label: 'Medium Olive Complexion',
     tone: 'Medium',
     undertone: 'Neutral',
-    hex: '#C89968',
+    hex: '#B98C6B',
     url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=600&auto=format&fit=crop&q=80',
     fallbackLocal: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=600&auto=format&fit=crop&q=80',
   },
@@ -126,7 +128,7 @@ export const sampleUploadImages = [
     label: 'Medium-Tan Caramel',
     tone: 'Tan',
     undertone: 'Neutral',
-    hex: '#BF8658',
+    hex: '#8F6B4A',
     url: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=600&auto=format&fit=crop&q=80',
     fallbackLocal: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=600&auto=format&fit=crop&q=80',
   },
@@ -135,7 +137,7 @@ export const sampleUploadImages = [
     label: 'Rich Deep Espresso',
     tone: 'Deep',
     undertone: 'Cool',
-    hex: '#4F2E1E',
+    hex: '#5A3E2B',
     url: 'https://images.unsplash.com/photo-1589156280159-27698a70f29e?w=600&auto=format&fit=crop&q=80',
     fallbackLocal: 'https://images.unsplash.com/photo-1589156280159-27698a70f29e?w=600&auto=format&fit=crop&q=80',
   },

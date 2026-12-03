@@ -2,16 +2,22 @@ import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { GeminiService } from '../services/geminiService';
 import { RecommendationService } from '../services/recommendationService';
+import { PlanService, QuotaExceededError } from '../services/planService';
 import { pool } from '../config/db';
 
 export class AnalysisController {
   /**
    * POST /api/analysis/gemini-analyze
-   * Receives image, validates it, and requests Gemini multimodal skin analysis
+   * Receives image, validates quota + payload, and requests Gemini multimodal skin analysis
    */
   static async analyze(req: AuthRequest, res: Response) {
     try {
-      const { imageBase64, mimeType = 'image/jpeg', clientColorimetry } = req.body;
+      const userId = req.user?.userId;
+      if (userId) {
+        await PlanService.assertQuotaAvailable(userId, 'analysis');
+      }
+
+      const { imageBase64, mimeType = 'image/jpeg', clientColorimetry, compositePatchBase64 } = req.body;
 
       if (!imageBase64) {
         return res.status(400).json({
@@ -28,8 +34,13 @@ export class AnalysisController {
         });
       }
 
-      // Call Gemini backend service with resilient colorimetry fallback
-      const analysis = await GeminiService.analyzeSkinImage(imageBase64, mimeType, clientColorimetry);
+      // Call Gemini backend service with resilient 4-zone CIELAB colorimetry fallback
+      const analysis = await GeminiService.analyzeSkinImage(
+        imageBase64,
+        mimeType,
+        clientColorimetry,
+        compositePatchBase64
+      );
 
       if (analysis.skinTone === 'Unknown') {
         return res.status(200).json({
@@ -40,11 +51,28 @@ export class AnalysisController {
         });
       }
 
+      let planUsage = null;
+      if (userId) {
+        planUsage = await PlanService.checkAndConsumeQuota(userId, 'analysis');
+      }
+
       return res.json({
         success: true,
         data: analysis,
+        planUsage,
       });
     } catch (err: any) {
+      if (err instanceof QuotaExceededError) {
+        return res.status(429).json({
+          success: false,
+          quotaExceeded: true,
+          quotaType: err.quotaType,
+          planCode: err.planCode,
+          limit: err.limit,
+          used: err.used,
+          error: err.message,
+        });
+      }
       console.error('[Analysis Controller Error]:', err);
       return res.status(500).json({
         success: false,

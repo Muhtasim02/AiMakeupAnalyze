@@ -10,7 +10,8 @@ import recommendationRoutes from './recommendationRoutes';
 import ingestionRoutes from './ingestionRoutes';
 import analysisRoutes from './analysisRoutes';
 import adminRoutes from './adminRoutes';
-import orderRoutes from './orderRoutes';
+import assistantRoutes from './assistantRoutes';
+import planRoutes from './planRoutes';
 import { checkDatabaseConnection } from '../config/db';
 
 const apiRouter = Router();
@@ -48,6 +49,7 @@ apiRouter.use('/recommendations', recommendationRoutes);
 apiRouter.use('/ingest', ingestionRoutes);
 apiRouter.use('/analysis', analysisRoutes);
 apiRouter.use('/admin', adminRoutes);
-apiRouter.use('/orders', orderRoutes);
+apiRouter.use('/assistant', assistantRoutes);
+apiRouter.use('/plans', planRoutes);
 
 export default apiRouter;
