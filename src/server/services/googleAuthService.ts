@@ -24,9 +24,14 @@ function getStateSecret(): string {
 
 function getAllowedRedirectUri(origin?: string): string {
   const cleanOrigin = (origin || '').trim().replace(/\/+$/, '');
+  const envOrigins = [process.env.APP_URL, process.env.SHARED_APP_URL]
+    .filter((v): v is string => Boolean(v?.trim()))
+    .map((v) => v.trim().replace(/\/+$/, ''));
+
   const isTrustedOrigin =
+    envOrigins.includes(cleanOrigin) ||
     /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app$/i.test(cleanOrigin) ||
-    /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(web\.app|firebaseapp\.com|usercontent\.goog)$/i.test(cleanOrigin) ||
+    /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(web\.app|firebaseapp\.com|usercontent\.goog|onrender\.com|vercel\.app)$/i.test(cleanOrigin) ||
     /^http:\/\/localhost:\d+$/i.test(cleanOrigin);
 
   const base = isTrustedOrigin
@@ -102,7 +107,7 @@ export class GoogleAuthService {
     const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
     if (!clientId || !clientSecret) {
-      throw new Error('Google OAuth is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Secrets.');
+      throw new Error('Google Sign-In is currently unavailable. Please continue with your email and password.');
     }
 
     const redirectUri = getAllowedRedirectUri(origin);

@@ -196,13 +196,11 @@ export class AuthController {
   }
 
   static async getGoogleAuthUrl(req: Request, res: Response) {
-    const callbacks = GoogleAuthService.getCallbackUrls();
     if (!GoogleAuthService.isConfigured()) {
       return res.status(503).json({
         success: false,
         configured: false,
-        ...callbacks,
-        error: 'Google Sign-In requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in environment secrets.',
+        error: 'Google Sign-In is currently unavailable. Please continue with your email and password.',
       });
     }
 
