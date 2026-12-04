@@ -59,13 +59,7 @@ export const App: React.FC = () => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return sessionStorage.getItem('makeupmatch_is_logged_in') === 'true';
   });
-  const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup' | 'products'>(() => {
-    if (typeof window !== 'undefined') {
-      const view = new URLSearchParams(window.location.search).get('view');
-      if (view === 'products') return 'products';
-    }
-    return 'landing';
-  });
+  const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup' | 'products'>('landing');
 
   const [currentPage, setCurrentPage] = useState<string>('home');
   const [user, setUser] = useState<UserProfile>(() => {
@@ -214,16 +208,6 @@ export const App: React.FC = () => {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [currentPage, selectedProductId, isAuthenticated]);
-
-  // Dynamic SEO canonical & OpenGraph URL resolution
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
-    const canonicalLink = document.querySelector('link[rel="canonical"]');
-    if (canonicalLink) canonicalLink.setAttribute('href', canonicalUrl);
-    const ogUrl = document.querySelector('meta[property="og:url"]');
-    if (ogUrl) ogUrl.setAttribute('content', canonicalUrl);
-  }, [currentPage, authScreen, isAuthenticated]);
 
   const handleNavigate = (page: string, params?: Record<string, string>) => {
     // Role protection: Only admin users can navigate to admin console
