@@ -46,7 +46,13 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/auth\//,
+            /^\/robots\.txt$/,
+            /^\/sitemap\.xml$/,
+            /^\/google[a-zA-Z0-9_-]+\.html$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^\/mediapipe\/.*/i,
